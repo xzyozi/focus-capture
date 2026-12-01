@@ -1,0 +1,71 @@
+name: Validate Mermaid diagrams
+
+on:
+  push:
+    branches: [main, develop]
+    paths:
+      - "docs/**/*.md"
+      - "README.md"
+      - ".github/scripts/validateMermaidMarkdown.mjs"
+      - ".github/workflows/validate-mermaid.yml"
+  pull_request:
+    branches: [main, develop]
+    paths:
+      - "docs/**/*.md"
+      - "README.md"
+      - ".github/scripts/validateMermaidMarkdown.mjs"
+      - ".github/workflows/validate-mermaid.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: validate-mermaid-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate-mermaid:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22.14.0
+
+      # Mermaid CLI のバージョンは検証スクリプトの定数が正本。
+      # スクリプトが変わればキャッシュも作り直す。
+      - name: Restore Mermaid CLI and browser cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.npm
+            ~/.cache/puppeteer
+          key: ${{ runner.os }}-mermaid-cli-${{ hashFiles('.github/scripts/validateMermaidMarkdown.mjs') }}
+
+      - name: Validate changed Mermaid diagrams
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PUSH_BEFORE_SHA: ${{ github.event.before }}
+          HEAD_SHA: ${{ github.sha }}
+        run: |
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            node .github/scripts/validateMermaidMarkdown.mjs --all
+            exit 0
+          fi
+          if [ "$EVENT_NAME" = "pull_request" ]; then
+            base_sha="$PR_BASE_SHA"
+          else
+            base_sha="$PUSH_BEFORE_SHA"
+          fi
+          node .github/scripts/validateMermaidMarkdown.mjs \
+            --base "$base_sha" \
+            --head "$HEAD_SHA"

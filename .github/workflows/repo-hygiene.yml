@@ -1,0 +1,54 @@
+name: Repo hygiene
+
+# 言語に依存しないリポジトリ共通の検査。
+#   - actionlint: ワークフローの静的検査
+#   - 改行コード: 追跡中のテキストファイルが CRLF のままコミットされていないこと
+
+on:
+  pull_request:
+    branches: [main, develop]
+  push:
+    branches: [main, develop]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: repo-hygiene-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  actionlint:
+    name: actionlint
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Lint workflows
+        shell: bash
+        run: |
+          docker run --rm -v "$PWD:/repo" --workdir /repo \
+            rhysd/actionlint:1.7.7 -color
+
+  line-endings:
+    name: Line endings (LF)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      # インデックス側(i/)が CRLF のテキストファイルを検出する。
+      - name: Detect CRLF in tracked files
+        shell: bash
+        run: |
+          crlf_files="$(git ls-files --eol | awk -F'\t' '$1 ~ /^i\/(crlf|mixed)/ {print $2}')"
+          if [ -n "$crlf_files" ]; then
+            echo "::error::CRLF または混在改行のファイルがあります。LF に統一してください。"
+            echo "$crlf_files"
+            exit 1
+          fi
+          echo "All tracked text files use LF."
