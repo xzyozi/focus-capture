@@ -1,0 +1,16 @@
+# focus-capture の設定ファイル（UTF-8、BOM なし）。項目の説明は FC-DS-001 の 2.2 を参照。
+# save_root は初回に自分の保存先へ書き換えてください。
+
+[settings]
+save_root = "D:/evidence"
+hotkey_capture = "Ctrl+Alt+S"
+min_interval_ms = 2000
+
+[[target]]
+name = "TeraTerm"
+process = "ttermpro.exe"
+class = "VTWin32"
+label_regex = '^(?P<label>[^ ]+) - Tera Term'
+triggers = ["focus", "enter"]
+capture = "printwindow"
+delay_ms = 1000
