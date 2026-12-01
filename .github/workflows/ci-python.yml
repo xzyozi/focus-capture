@@ -45,7 +45,7 @@ jobs:
 
       - name: Set up Python
         if: steps.check_pyproject.outputs.has_pyproject == 'true'
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: ${{ hashFiles('.python-version') != '' && '' || '3.12' }}
           python-version-file: ${{ hashFiles('.python-version') != '' && '.python-version' || '' }}
