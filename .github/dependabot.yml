@@ -1,0 +1,11 @@
+version: 2
+updates:
+  # GitHub Actions の更新を週次で PR にする。
+  # 派生プロジェクトでは、使用する言語のエコシステム（pip / npm / cargo など）を追加する。
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    # 公開直後のバージョンを避ける（サプライチェーン対策）。
+    cooldown:
+      default-days: 3
