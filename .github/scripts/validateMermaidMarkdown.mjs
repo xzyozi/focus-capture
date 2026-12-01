@@ -9,7 +9,6 @@ import { basename, join, relative, resolve } from "node:path";
 // validate-mermaid.yml のキャッシュキーは、このファイルのハッシュから作る。
 const MERMAID_CLI_VERSION = "11.4.2";
 const MERMAID_CLI_PACKAGE = `@mermaid-js/mermaid-cli@${MERMAID_CLI_VERSION}`;
-const EMPTY_TREE_SHA = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
 const REPOSITORY_ROOT = resolve(import.meta.dirname, "..", "..");
 const DOCS_DIRECTORY = join(REPOSITORY_ROOT, "docs");
 const ROOT_README = join(REPOSITORY_ROOT, "README.md");
@@ -39,7 +38,26 @@ const parseArguments = () => {
 };
 
 /**
- * Convert an initial-push SHA to the Git empty tree SHA.
+ * Return the empty tree ID for the repository's object format.
+ *
+ * The ID differs between SHA-1 and SHA-256 repositories, so it is computed
+ * by Git instead of being hard-coded.
+ *
+ * Returns:
+ *     The empty tree object ID.
+ */
+const emptyTreeId = () =>
+    execFileSync("git", ["hash-object", "-t", "tree", "--stdin"], {
+        cwd: REPOSITORY_ROOT,
+        encoding: "utf8",
+        input: "",
+    }).trim();
+
+/**
+ * Convert an initial-push SHA (all zeros) to the Git empty tree ID.
+ *
+ * GitHub Actions sends 40 zeros for SHA-1 repositories and 64 zeros for
+ * SHA-256 repositories when a branch is pushed for the first time.
  *
  * Args:
  *     revision: Git revision supplied by GitHub Actions.
@@ -47,7 +65,7 @@ const parseArguments = () => {
  * Returns:
  *     A revision that is valid as the left side of git diff.
  */
-const normalizeBaseRevision = (revision) => (revision === "0".repeat(40) ? EMPTY_TREE_SHA : revision);
+const normalizeBaseRevision = (revision) => (/^0+$/.test(revision) ? emptyTreeId() : revision);
 
 /**
  * Run a Git command in the repository and return its text output.
