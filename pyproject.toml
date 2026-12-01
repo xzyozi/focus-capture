@@ -1,0 +1,38 @@
+[project]
+name = "focus-capture"
+version = "0.1.0"
+description = "許可リストに一致するウィンドウを撮影し、証跡として保存する Windows 用ツール"
+readme = "README.md"
+license = "Apache-2.0"
+requires-python = ">=3.11"
+dependencies = []
+
+[project.optional-dependencies]
+dev = [
+    "mypy",
+    "pytest",
+    "ruff",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+# .github/scripts はテンプレートの CI 用スクリプトのため、本体の書式規則の対象外とする。
+extend-exclude = [".github"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP"]
+
+[tool.mypy]
+python_version = "3.11"
+# 本体は Windows 専用のため、CI（Linux）でも Windows として型検査する。
+platform = "win32"
+disallow_untyped_defs = true
+check_untyped_defs = true
+no_implicit_optional = true
+warn_redundant_casts = true
+warn_unused_ignores = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]

@@ -1,0 +1,154 @@
+"""起動・終了（FC-DD-001 の F-001）。
+
+起動方法: python -m focus_capture.app [--config 設定ファイル]
+"""
+
+from __future__ import annotations
+
+import argparse
+import ctypes
+import queue
+import sys
+import threading
+import time
+from collections.abc import Sequence
+from pathlib import Path
+
+from focus_capture import winapi as w
+from focus_capture.capture import (
+    CaptureWorker,
+    DeleteLastRequest,
+    ModeChangedRequest,
+    ReportRequest,
+    Request,
+    SessionState,
+    StopRequest,
+    TriggerEvent,
+    UiNotice,
+    WatcherErrorRequest,
+    Win32WindowSystem,
+)
+from focus_capture.rules import ConfigError, load_config
+from focus_capture.storage import MODES, Storage
+from focus_capture.watcher import Watcher
+
+MUTEX_NAME = "Local\\focus-capture"
+DEFAULT_CONFIG = Path(__file__).with_name("config.toml")
+JOIN_TIMEOUT = 3.0
+
+
+def _set_dpi_awareness() -> str | None:
+    if w.SetProcessDpiAwarenessContext(w.DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2):
+        return None
+    return "高DPIの設定に失敗しました。画像の範囲がずれる場合があります"
+
+
+def _show_error(message: str) -> None:
+    import tkinter as tk
+    from tkinter import messagebox
+
+    root = tk.Tk()
+    root.withdraw()
+    messagebox.showerror("focus-capture", message, parent=root)
+    root.destroy()
+
+
+def _parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(prog="focus_capture", description=__doc__)
+    parser.add_argument("--config", type=Path, default=DEFAULT_CONFIG, help="設定ファイル")
+    return parser.parse_args(argv)
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    args = _parse_args(argv)
+    dpi_warning = _set_dpi_awareness()  # tkinter を初期化する前に行う
+
+    mutex = w.CreateMutexW(None, False, MUTEX_NAME)
+    if not mutex or ctypes.get_last_error() == w.ERROR_ALREADY_EXISTS:
+        _show_error("既に起動しています")
+        return 1
+
+    try:
+        config = load_config(args.config)
+    except ConfigError as error:
+        _show_error(str(error))
+        return 1
+
+    import tkinter as tk
+
+    from focus_capture.ui import Bar, BarActions
+
+    storage = Storage(Path(config.settings.save_root))
+    session = SessionState()
+    requests: queue.Queue[Request] = queue.Queue()
+    notices: queue.Queue[UiNotice] = queue.Queue()
+    root = tk.Tk()
+
+    def notify(notice: UiNotice) -> None:
+        notices.put(notice)
+        try:
+            root.event_generate("<<WorkerNotice>>", when="tail")
+        except (RuntimeError, tk.TclError):
+            pass  # バーの終了中は通知をキューに残す
+
+    def drain() -> list[UiNotice]:
+        items: list[UiNotice] = []
+        while True:
+            try:
+                items.append(notices.get_nowait())
+            except queue.Empty:
+                return items
+
+    watcher = Watcher(
+        config.settings.hotkey.modifiers,
+        config.settings.hotkey.vk,
+        config.triggers_in_use,
+        emit=lambda kind, hwnd, at: requests.put(TriggerEvent(kind, hwnd, at)),
+        on_error=lambda note: requests.put(WatcherErrorRequest(note)),
+    )
+
+    def change_mode(old_mode: str, new_mode: str, case_id: str, step_name: str) -> None:
+        session.update(mode=new_mode, case_id=case_id, step_name=step_name)
+        watcher.set_mode(MODES.index(new_mode))
+        requests.put(ModeChangedRequest(old_mode, new_mode))
+
+    actions = BarActions(
+        change_mode=change_mode,
+        change_step=lambda step: session.update(step_name=step),
+        delete_last=lambda: requests.put(DeleteLastRequest()),
+        request_report=lambda case_id, day: requests.put(ReportRequest(case_id, day)),
+        drain_notices=drain,
+    )
+    bar = Bar(root, storage, actions)
+    root.update_idletasks()
+    try:
+        frame = int(root.wm_frame(), 16)
+        w.SetWindowDisplayAffinity(frame, w.WDA_EXCLUDEFROMCAPTURE)
+    except (ValueError, OSError):
+        pass
+
+    worker = CaptureWorker(config, storage, session, requests, notify, Win32WindowSystem())
+    worker_thread = threading.Thread(target=worker.run, name="capture-worker", daemon=False)
+    worker_thread.start()
+    watcher.start()
+
+    messages = [m for m in (dpi_warning, *config.warnings) if m]
+    bar.show_status("\n".join(messages) if messages else "停止中です。案件IDを入力してください")
+
+    def on_close() -> None:
+        watcher.stop(JOIN_TIMEOUT)
+        requests.put(StopRequest())
+        deadline = time.monotonic() + JOIN_TIMEOUT
+        while worker_thread.is_alive() and time.monotonic() < deadline:
+            root.update()  # ワーカーからの通知を処理しながら待つ
+            worker_thread.join(0.05)
+        root.destroy()
+
+    root.protocol("WM_DELETE_WINDOW", on_close)
+    root.mainloop()
+    w.CloseHandle(mutex)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
