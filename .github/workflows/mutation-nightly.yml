@@ -18,7 +18,7 @@ jobs:
     timeout-minutes: 60
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
 
       # テンプレート初期状態や非対象プロジェクトで失敗しないための opt-in ガード
       - name: Detect mutation testing opt-in
