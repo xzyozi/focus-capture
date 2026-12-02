@@ -190,7 +190,9 @@ class PrepareWorkDirTest(unittest.TestCase):  # TC-024
         path, _ = prepare_work_dir(self.work_dir, BUNDLED_CONFIG)
         config = load_config(path)
         self.assertEqual(Path(config.settings.save_root), self.work_dir.resolve())
-        self.assertEqual([rule.name for rule in config.rules], ["TeraTerm", "Excel", "Edge"])
+        self.assertEqual(
+            [rule.name for rule in config.rules], ["TeraTerm", "Excel", "Edge", "Word"]
+        )
         self.assertEqual(config.warnings, ())
 
     def test_bundled_template_matches_real_titles(self) -> None:  # TC-025
@@ -208,6 +210,10 @@ class PrepareWorkDirTest(unittest.TestCase):  # TC-024
         excel_match = match_rule(rules, excel)
         assert excel_match is not None
         self.assertEqual((excel_match.rule.name, excel_match.label), ("Excel", "Book1"))
+        word = window("WINWORD.EXE", "OpusApp", "報告書 - Word")
+        word_match = match_rule(rules, word)
+        assert word_match is not None
+        self.assertEqual((word_match.rule.name, word_match.label), ("Word", "報告書"))
 
 
 class MatchRuleTest(unittest.TestCase):

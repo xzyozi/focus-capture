@@ -147,7 +147,7 @@ erDiagram
 
 - `process`、`class`、`label_regex` のうち少なくとも1つが必要である。
 - 制約を満たさないルールと未知のキーを持つルールは、そのルールだけを無効にする（FC-DD-001 の ERR-002）。
-- 配布する `config.toml` には Tera Term・Excel・Edge のルール（Issue #6 の 5.3 の設定例）を入れる。`save_root` は書かない（Issue #17。当初は Tera Term だけとしていたが、利用者の要望で既定の許可リストに Excel・Edge を含める）。Tera Term の `label_regex` は、実際のタイトル（例: `192.0.2.10 - user@host:~ VT`）の先頭のホスト名を識別名に取り、Tera Term 以外のタイトルの一致はプロセス名とクラス名の条件で防ぐ（Issue #13）。
+- 配布する `config.toml` には Tera Term・Excel・Edge・Word のルール（Issue #6 の 5.3 の設定例と、目的に挙げた4アプリ）を入れる。`save_root` は書かない（Issue #17。当初は Tera Term だけとしていたが、利用者の要望で既定の許可リストに Excel・Edge・Word を含める）。Tera Term の `label_regex` は、実際のタイトル（例: `192.0.2.10 - user@host:~ VT`）の先頭のホスト名を識別名に取り、Tera Term 以外のタイトルの一致はプロセス名とクラス名の条件で防ぐ（Issue #13）。
 
 #### 2.2.3 撮影ログ（CSV）
 
@@ -305,4 +305,4 @@ erDiagram
 | Rev.1.1 | 2026-12-02 | xzyozi | Issue #10 に合わせ、作業ディレクトリ `~/.focus-capture/`、`save_root` の省略と相対パス、実機確認用の雛形を追加 |
 | Rev.1.2 | 2026-12-02 | xzyozi | Issue #12・#13 に合わせ、`button` トリガーと雛形の `label_regex` の修正を反映                                  |
 | Rev.1.3 | 2026-12-02 | xzyozi | Issue #15 に合わせ、`settings.burn_in`（既定オフ）を追加                                                       |
-| Rev.1.4 | 2026-12-02 | xzyozi | Issue #17 に合わせ、既定の許可リストに Excel・Edge を追加し、`config_verify.toml` を廃止                       |
+| Rev.1.4 | 2026-12-02 | xzyozi | Issue #17 に合わせ、既定の許可リストに Excel・Edge・Word を追加し、`config_verify.toml` を廃止                 |

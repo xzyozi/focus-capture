@@ -32,3 +32,10 @@ label_regex = '^(?P<label>.+?) - .*Microsoft.*Edge'
 triggers = ["title_change", "click"]
 capture = "screen"
 delay_ms = 1500
+
+[[target]]
+name = "Word"
+process = "WINWORD.EXE"
+label_regex = '^(?P<label>.+?) - Word'
+triggers = ["focus", "title_change", "save"]
+capture = "auto"
