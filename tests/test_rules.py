@@ -20,7 +20,6 @@ from focus_capture.rules import (
 
 PACKAGE_DIR = Path(__file__).resolve().parent.parent / "focus_capture"
 BUNDLED_CONFIG = PACKAGE_DIR / "config.toml"
-VERIFY_CONFIG = PACKAGE_DIR / "config_verify.toml"
 
 SAMPLE = """
 [settings]
@@ -191,25 +190,30 @@ class PrepareWorkDirTest(unittest.TestCase):  # TC-024
         path, _ = prepare_work_dir(self.work_dir, BUNDLED_CONFIG)
         config = load_config(path)
         self.assertEqual(Path(config.settings.save_root), self.work_dir.resolve())
-        self.assertEqual([rule.name for rule in config.rules], ["TeraTerm"])
+        self.assertEqual(
+            [rule.name for rule in config.rules], ["TeraTerm", "Excel", "Edge", "Word"]
+        )
         self.assertEqual(config.warnings, ())
 
-    def test_templates_match_real_tera_term_title(self) -> None:  # TC-025
-        title = "192.0.2.10 - user@host:~ VT"
-        for template in (BUNDLED_CONFIG, VERIFY_CONFIG):
-            with self.subTest(template=template.name):
-                rules = load_config(template).rules
-                match = match_rule(rules, window("ttermpro.exe", "VTWin32", title))
-                assert match is not None
-                self.assertEqual((match.rule.name, match.label), ("TeraTerm", "192.0.2.10"))
-                other = window("notepad.exe", "Notepad", title)
-                self.assertIsNone(match_rule(rules, other))
-
-    def test_verify_template_has_three_rules(self) -> None:
-        config = load_config(VERIFY_CONFIG)
-        self.assertEqual([rule.name for rule in config.rules], ["TeraTerm", "Excel", "Edge"])
-        self.assertEqual(config.warnings, ())
-        self.assertEqual(Path(config.settings.save_root), VERIFY_CONFIG.parent.resolve())
+    def test_bundled_template_matches_real_titles(self) -> None:  # TC-025
+        rules = load_config(BUNDLED_CONFIG).rules
+        tera = window("ttermpro.exe", "VTWin32", "192.0.2.10 - user@host:~ VT")
+        match = match_rule(rules, tera)
+        assert match is not None
+        self.assertEqual((match.rule.name, match.label), ("TeraTerm", "192.0.2.10"))
+        self.assertIsNone(match_rule(rules, window("notepad.exe", "Notepad", tera.title)))
+        edge = window("msedge.exe", "Chrome_WidgetWin_1", "調査 - 職場 - Microsoft Edge")
+        edge_match = match_rule(rules, edge)
+        assert edge_match is not None
+        self.assertEqual(edge_match.rule.name, "Edge")
+        excel = window("EXCEL.EXE", "XLMAIN", "Book1 - Excel")
+        excel_match = match_rule(rules, excel)
+        assert excel_match is not None
+        self.assertEqual((excel_match.rule.name, excel_match.label), ("Excel", "Book1"))
+        word = window("WINWORD.EXE", "OpusApp", "報告書 - Word")
+        word_match = match_rule(rules, word)
+        assert word_match is not None
+        self.assertEqual((word_match.rule.name, word_match.label), ("Word", "報告書"))
 
 
 class MatchRuleTest(unittest.TestCase):
