@@ -1,8 +1,9 @@
 # focus-capture の設定ファイル（UTF-8、BOM なし）。項目の説明は FC-DS-001 の 2.2 を参照。
-# save_root は初回に自分の保存先へ書き換えてください。
+# --config を付けずに起動すると、この雛形が ~/.focus-capture/config.toml にコピーされる。
+# save_root を省略すると、この設定ファイルがあるフォルダに画像と CSV を保存する。
+# 別の場所に保存する場合は save_root を書く（相対パスはこのファイルのフォルダが起点）。
 
 [settings]
-save_root = "D:/evidence"
 hotkey_capture = "Ctrl+Alt+S"
 min_interval_ms = 2000
 

@@ -1,0 +1,31 @@
+# 実機確認（FC-TEST-001 の TC-101〜TC-113）用の設定の雛形（UTF-8、BOM なし）。
+# ~/.focus-capture/config.toml にコピーして使う。ルールは Issue #6 の 5.3 の設定例と同じ。
+# save_root を省略しているため、コピー先のフォルダに画像と CSV を保存する。
+
+[settings]
+hotkey_capture = "Ctrl+Alt+S"
+min_interval_ms = 2000
+
+[[target]]
+name = "TeraTerm"
+process = "ttermpro.exe"
+class = "VTWin32"
+label_regex = '^(?P<label>[^ ]+) - Tera Term'
+triggers = ["focus", "enter"]
+capture = "printwindow"
+delay_ms = 1000
+
+[[target]]
+name = "Excel"
+process = "EXCEL.EXE"
+label_regex = '^(?P<label>.+?) - Excel'
+triggers = ["focus", "title_change", "save"]
+capture = "auto"
+
+[[target]]
+name = "Edge"
+process = "msedge.exe"
+label_regex = '^(?P<label>.+?) - .*Microsoft.*Edge'
+triggers = ["title_change", "click"]
+capture = "screen"
+delay_ms = 1500

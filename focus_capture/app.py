@@ -1,6 +1,7 @@
 """起動・終了（FC-DD-001 の F-001）。
 
 起動方法: python -m focus_capture.app [--config 設定ファイル]
+--config を省略すると ~/.focus-capture/config.toml を使い、なければ雛形から作る。
 """
 
 from __future__ import annotations
@@ -28,12 +29,13 @@ from focus_capture.capture import (
     WatcherErrorRequest,
     Win32WindowSystem,
 )
-from focus_capture.rules import ConfigError, load_config
+from focus_capture.rules import ConfigError, load_config, prepare_work_dir
 from focus_capture.storage import MODES, Storage
 from focus_capture.watcher import Watcher
 
 MUTEX_NAME = "Local\\focus-capture"
-DEFAULT_CONFIG = Path(__file__).with_name("config.toml")
+CONFIG_TEMPLATE = Path(__file__).with_name("config.toml")
+WORK_DIR_NAME = ".focus-capture"
 JOIN_TIMEOUT = 3.0
 
 
@@ -55,8 +57,24 @@ def _show_error(message: str) -> None:
 
 def _parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(prog="focus_capture", description=__doc__)
-    parser.add_argument("--config", type=Path, default=DEFAULT_CONFIG, help="設定ファイル")
+    parser.add_argument(
+        "--config",
+        type=Path,
+        default=None,
+        help=f"設定ファイル（省略時は ~/{WORK_DIR_NAME}/config.toml。なければ作る）",
+    )
     return parser.parse_args(argv)
+
+
+def _resolve_config(path: Path | None) -> tuple[Path, str | None]:
+    """設定ファイルのパスと、作業ディレクトリを作った場合の通知を返す。"""
+    if path is not None:
+        return path, None
+    work_dir = Path.home() / WORK_DIR_NAME
+    config_path, created = prepare_work_dir(work_dir, CONFIG_TEMPLATE)
+    if not created:
+        return config_path, None
+    return config_path, f"設定ファイルを作成しました: {config_path}"
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -69,7 +87,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 1
 
     try:
-        config = load_config(args.config)
+        config_path, created_notice = _resolve_config(args.config)
+        config = load_config(config_path)
     except ConfigError as error:
         _show_error(str(error))
         return 1
@@ -132,7 +151,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     worker_thread.start()
     watcher.start()
 
-    messages = [m for m in (dpi_warning, *config.warnings) if m]
+    messages = [m for m in (created_notice, dpi_warning, *config.warnings) if m]
     bar.show_status("\n".join(messages) if messages else "停止中です。案件IDを入力してください")
 
     def on_close() -> None:

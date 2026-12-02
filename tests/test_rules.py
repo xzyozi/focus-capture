@@ -2,17 +2,25 @@
 
 from __future__ import annotations
 
+import tempfile
 import unittest
+from pathlib import Path
 
 from focus_capture.rules import (
     MOD_ALT,
     MOD_CONTROL,
     ConfigError,
     WindowInfo,
+    load_config,
     match_rule,
     parse_config,
     parse_hotkey,
+    prepare_work_dir,
 )
+
+PACKAGE_DIR = Path(__file__).resolve().parent.parent / "focus_capture"
+BUNDLED_CONFIG = PACKAGE_DIR / "config.toml"
+VERIFY_CONFIG = PACKAGE_DIR / "config_verify.toml"
 
 SAMPLE = """
 [settings]
@@ -111,6 +119,78 @@ class ParseConfigTest(unittest.TestCase):
         hotkey = parse_hotkey("ctrl+alt+s")
         self.assertEqual((hotkey.modifiers, hotkey.vk), (MOD_CONTROL | MOD_ALT, ord("S")))
         self.assertEqual(parse_hotkey("Shift+F12").vk, 0x7B)
+
+
+class SaveRootTest(unittest.TestCase):  # TC-023
+    RULE = '[[target]]\nname = "A"\nprocess = "a.exe"\n'
+
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory()
+        self.base = Path(self._tmp.name)
+
+    def tearDown(self) -> None:
+        self._tmp.cleanup()
+
+    def test_omitted_save_root_is_config_dir(self) -> None:
+        config = parse_config("[settings]\n" + self.RULE, self.base)
+        self.assertEqual(Path(config.settings.save_root), self.base)
+
+    def test_relative_save_root_is_resolved_from_config_dir(self) -> None:
+        config = parse_config('[settings]\nsave_root = "images/sub"\n' + self.RULE, self.base)
+        self.assertEqual(Path(config.settings.save_root), self.base / "images" / "sub")
+
+    def test_absolute_save_root_is_kept(self) -> None:
+        config = parse_config(SETTINGS + self.RULE, self.base)
+        self.assertEqual(config.settings.save_root, "D:/evidence")
+
+    def test_blank_save_root_is_error(self) -> None:
+        with self.assertRaises(ConfigError):
+            parse_config('[settings]\nsave_root = " "\n', self.base)
+
+    def test_load_config_uses_directory_of_file(self) -> None:
+        path = self.base / "config.toml"
+        path.write_text("[settings]\n" + self.RULE, encoding="utf-8")
+        config = load_config(path)
+        self.assertEqual(Path(config.settings.save_root), self.base.resolve())
+
+
+class PrepareWorkDirTest(unittest.TestCase):  # TC-024
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory()
+        self.base = Path(self._tmp.name)
+        self.template = self.base / "template.toml"
+        self.template.write_bytes(b'[settings]\nhotkey_capture = "Ctrl+Alt+S"\n')
+        self.work_dir = self.base / "home" / ".focus-capture"
+
+    def tearDown(self) -> None:
+        self._tmp.cleanup()
+
+    def test_creates_dir_and_copies_template(self) -> None:
+        path, created = prepare_work_dir(self.work_dir, self.template)
+        self.assertTrue(created)
+        self.assertEqual(path, self.work_dir / "config.toml")
+        self.assertEqual(path.read_bytes(), self.template.read_bytes())
+
+    def test_existing_config_is_not_overwritten(self) -> None:
+        self.work_dir.mkdir(parents=True)
+        existing = self.work_dir / "config.toml"
+        existing.write_bytes(b"# mine\n")
+        path, created = prepare_work_dir(self.work_dir, self.template)
+        self.assertFalse(created)
+        self.assertEqual(path.read_bytes(), b"# mine\n")
+
+    def test_bundled_template_loads_with_work_dir_as_save_root(self) -> None:
+        path, _ = prepare_work_dir(self.work_dir, BUNDLED_CONFIG)
+        config = load_config(path)
+        self.assertEqual(Path(config.settings.save_root), self.work_dir.resolve())
+        self.assertEqual([rule.name for rule in config.rules], ["TeraTerm"])
+        self.assertEqual(config.warnings, ())
+
+    def test_verify_template_has_three_rules(self) -> None:
+        config = load_config(VERIFY_CONFIG)
+        self.assertEqual([rule.name for rule in config.rules], ["TeraTerm", "Excel", "Edge"])
+        self.assertEqual(config.warnings, ())
+        self.assertEqual(Path(config.settings.save_root), VERIFY_CONFIG.parent.resolve())
 
 
 class MatchRuleTest(unittest.TestCase):
