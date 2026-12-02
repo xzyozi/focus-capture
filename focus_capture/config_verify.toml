@@ -6,6 +6,8 @@
 [settings]
 hotkey_capture = "Ctrl+Alt+S"
 min_interval_ms = 2000
+# 画像の右下に撮影日時・ルール名・識別名を焼き込む場合は true にする（既定は焼き込まない）。
+# burn_in = true
 
 [[target]]
 name = "TeraTerm"

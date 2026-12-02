@@ -75,8 +75,16 @@ class ParseConfigTest(unittest.TestCase):
         config = parse_config(SETTINGS + '[[target]]\nname = "A"\nprocess = "a.exe"\n')
         self.assertEqual(config.settings.hotkey.text, "Ctrl+Alt+S")
         self.assertEqual(config.settings.min_interval_ms, 2000)
+        self.assertFalse(config.settings.burn_in)
         rule = config.rules[0]
         self.assertEqual((rule.capture, rule.delay_ms, rule.triggers), ("auto", 0, frozenset()))
+
+    def test_burn_in(self) -> None:  # TC-027
+        rule = '[[target]]\nname = "A"\nprocess = "a.exe"\n'
+        self.assertTrue(parse_config(SETTINGS + "burn_in = true\n" + rule).settings.burn_in)
+        self.assertFalse(parse_config(SETTINGS + "burn_in = false\n" + rule).settings.burn_in)
+        with self.assertRaises(ConfigError):
+            parse_config(SETTINGS + "burn_in = 1\n" + rule)
 
     def test_whole_config_errors(self) -> None:  # TC-002
         cases = [
