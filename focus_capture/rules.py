@@ -28,6 +28,7 @@ CAPTURE_SCREEN = "screen"
 CAPTURE_AUTO = "auto"
 CAPTURE_METHODS = frozenset([CAPTURE_PRINTWINDOW, CAPTURE_SCREEN, CAPTURE_AUTO])
 
+CONFIG_FILE_NAME = "config.toml"
 DEFAULT_HOTKEY = "Ctrl+Alt+S"
 DEFAULT_MIN_INTERVAL_MS = 2000
 MAX_MIN_INTERVAL_MS = 600_000
@@ -136,17 +137,28 @@ def _is_int(value: object) -> bool:
     return isinstance(value, int) and not isinstance(value, bool)
 
 
-def _parse_settings(raw: object) -> Settings:
+def _resolve_save_root(value: object, base_dir: Path | None) -> str:
+    """省略時は設定ファイルのフォルダ、相対パスは設定ファイルのフォルダを起点にする。"""
+    if value is None:
+        if base_dir is None:
+            raise ConfigError("settings.save_root を指定してください")
+        return str(base_dir)
+    if not isinstance(value, str) or not value.strip():
+        raise ConfigError("settings.save_root は空でない文字列で指定してください")
+    if ntpath.isabs(value) or os.path.isabs(value):
+        return value
+    if base_dir is None:
+        raise ConfigError("settings.save_root は絶対パスで指定してください")
+    return str(base_dir / value)
+
+
+def _parse_settings(raw: object, base_dir: Path | None) -> Settings:
     if not isinstance(raw, dict):
         raise ConfigError("[settings] がありません")
     unknown = sorted(set(raw) - _SETTINGS_KEYS)
     if unknown:
         raise ConfigError(f"[settings] に未知のキーがあります: {', '.join(unknown)}")
-    save_root = raw.get("save_root")
-    if not isinstance(save_root, str) or not save_root.strip():
-        raise ConfigError("settings.save_root を指定してください")
-    if not (ntpath.isabs(save_root) or os.path.isabs(save_root)):
-        raise ConfigError("settings.save_root は絶対パスで指定してください")
+    save_root = _resolve_save_root(raw.get("save_root"), base_dir)
     hotkey = raw.get("hotkey_capture", DEFAULT_HOTKEY)
     if not isinstance(hotkey, str):
         raise ConfigError("settings.hotkey_capture は文字列で指定してください")
@@ -210,8 +222,12 @@ def _parse_rule(raw: object, used_names: set[str]) -> Rule:
     )
 
 
-def parse_config(text: str) -> Config:
-    """TOML の文字列から設定を作る。"""
+def parse_config(text: str, base_dir: Path | None = None) -> Config:
+    """TOML の文字列から設定を作る。
+
+    `base_dir` は `save_root` の省略時と相対パスの起点にする（通常は設定ファイルのフォルダ）。
+    `None` の場合、`save_root` は絶対パスで書かれている必要がある。
+    """
     try:
         data = tomllib.loads(text)
     except tomllib.TOMLDecodeError as error:
@@ -219,7 +235,7 @@ def parse_config(text: str) -> Config:
     unknown = sorted(set(data) - {"settings", "target"})
     if unknown:
         raise ConfigError(f"設定ファイルに未知の項目があります: {', '.join(unknown)}")
-    settings = _parse_settings(data.get("settings"))
+    settings = _parse_settings(data.get("settings"), base_dir)
     targets = data.get("target", [])
     if not isinstance(targets, list):
         raise ConfigError("[[target]] の形式が正しくありません")
@@ -245,7 +261,27 @@ def load_config(path: Path) -> Config:
         raise ConfigError(f"設定ファイルを読めません: {path.name}") from error
     if text.startswith("\ufeff"):
         raise ConfigError("設定ファイルは BOM なしの UTF-8 で保存してください")
-    return parse_config(text)
+    return parse_config(text, path.resolve().parent)
+
+
+def prepare_work_dir(work_dir: Path, template: Path) -> tuple[Path, bool]:
+    """作業ディレクトリに設定ファイルを用意し、そのパスと新しく作ったかを返す。
+
+    既存の設定ファイルは上書きしない。
+    """
+    path = work_dir / CONFIG_FILE_NAME
+    if path.exists():
+        return path, False
+    try:
+        work_dir.mkdir(parents=True, exist_ok=True)
+        data = template.read_bytes()
+        with path.open("xb") as file:
+            file.write(data)
+    except FileExistsError:
+        return path, False
+    except OSError as error:
+        raise ConfigError(f"作業ディレクトリを用意できません: {error}") from error
+    return path, True
 
 
 def _label_of(rule: Rule, title: str) -> str:

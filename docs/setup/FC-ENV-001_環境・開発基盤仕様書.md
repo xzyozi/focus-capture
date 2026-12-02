@@ -5,9 +5,9 @@ document_number: "FC-ENV-001"
 document_role: "normative"
 ssot_scope: "environment"
 status: "draft"
-version: "1.1"
+version: "1.2"
 created_at: "2026-12-01"
-updated_at: "2026-12-01"
+updated_at: "2026-12-02"
 author: "xzyozi"
 owner: "xzyozi"
 purpose: "撮影ツールの実行環境・開発環境の条件、ソースの配置、品質ゲートを定め、標準モジュールのみで動く状態を保つため"
@@ -60,11 +60,12 @@ CI は Linux で動くため、Win32 API を使う処理は CI では検証で�
 - **バージョンの固定**: `pyproject.toml` の `requires-python` を `>=3.11` とする。開発環境のバージョンは `.python-version` に `3.12` を書いて固定する。
 - **ソースの配置**:
 
-| パス                        | 内容                                                                                                                                                                   |
-| :-------------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `focus_capture/`            | 本体のパッケージ。FC-BD-001 の C-001〜C-009（`app.py`、`winapi.py`、`watcher.py`、`rules.py`、`capture.py`、`pngwriter.py`、`storage.py`、`ui.py`、`report.py`）を置く |
-| `focus_capture/config.toml` | 配布用の設定ファイル（FC-DS-001 の 2.2.2）                                                                                                                             |
-| `tests/`                    | `unittest` のテスト。ファイル名は `test_*.py`                                                                                                                          |
+| パス                               | 内容                                                                                                                                                                   |
+| :--------------------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `focus_capture/`                   | 本体のパッケージ。FC-BD-001 の C-001〜C-009（`app.py`、`winapi.py`、`watcher.py`、`rules.py`、`capture.py`、`pngwriter.py`、`storage.py`、`ui.py`、`report.py`）を置く |
+| `focus_capture/config.toml`        | 配布用の設定ファイルの雛形（FC-DS-001 の 2.2.2）。初回起動時に `~/.focus-capture/config.toml` へコピーされる                                                           |
+| `focus_capture/config_verify.toml` | 実機確認（FC-TEST-001 の 4.2）用の設定ファイルの雛形                                                                                                                   |
+| `tests/`                           | `unittest` のテスト。ファイル名は `test_*.py`                                                                                                                          |
 
 - **起動方法**: リポジトリのルート（または配布フォルダ）で `python -m focus_capture.app` を実行する。
 - **Win32 API の読み込み**: `winapi.py` だけが `ctypes.windll` を使う。画面に依存しないモジュール（`rules`、`pngwriter`、`storage`、`report`）は `winapi` を import しない。これにより、CI（Linux）でもこれらのテストを実行できる。
@@ -103,9 +104,9 @@ CI は Linux で動くため、Win32 API を使う処理は CI では検証で�
 
 ### 4.5 設定・秘密情報
 
-- 設定ファイルは `focus_capture/config.toml` とし、スキーマは FC-DS-001 の 2.2 を正本とする。
+- 利用者の設定ファイルは作業ディレクトリ `~/.focus-capture/config.toml` とし、リポジトリの `focus_capture/config.toml` はその雛形とする。スキーマは FC-DS-001 の 2.2 を正本とする。
 - 秘密情報は扱わない。設定ファイルにも認証情報を書かない。
-- 利用者ごとの `save_root` を書いた設定ファイルをリポジトリにコミットしない。リポジトリの `config.toml` の `save_root` は、例として `D:/evidence` を書いておく。
+- 利用者ごとの設定ファイルと撮影画像は作業ディレクトリに置き、リポジトリにコミットしない。リポジトリの雛形には `save_root` を書かない（省略時は設定ファイルのフォルダに保存する）。
 
 ### 4.6 再現性・サプライチェーン
 
@@ -149,7 +150,8 @@ CI は Linux で動くため、Win32 API を使う処理は CI では検証で�
 
 ## 9. 改訂履歴 (Change Log)
 
-| 版数    | 改訂日     | 変更者 | 変更内容・変更理由 (Why)                                                    |
-| :------ | :--------- | :----- | :-------------------------------------------------------------------------- |
-| Rev.1.0 | 2026-12-01 | xzyozi | 新規作成（FC-BD-001 の実行前提と品質目標をもとに初版制定）                  |
-| Rev.1.1 | 2026-12-01 | xzyozi | `pyproject.toml` の追加に合わせ、EX-001 を解除し、Ruff と Mypy の対象を追記 |
+| 版数    | 改訂日     | 変更者 | 変更内容・変更理由 (Why)                                                          |
+| :------ | :--------- | :----- | :-------------------------------------------------------------------------------- |
+| Rev.1.0 | 2026-12-01 | xzyozi | 新規作成（FC-BD-001 の実行前提と品質目標をもとに初版制定）                        |
+| Rev.1.1 | 2026-12-01 | xzyozi | `pyproject.toml` の追加に合わせ、EX-001 を解除し、Ruff と Mypy の対象を追記       |
+| Rev.1.2 | 2026-12-02 | xzyozi | Issue #10 に合わせ、作業ディレクトリ `~/.focus-capture/` と実機確認用の雛形を追記 |

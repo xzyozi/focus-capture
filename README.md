@@ -9,14 +9,19 @@ Windows 上の手作業（Tera Term、Word、Excel、Web など）の証跡を�
 
 ## 使い方
 
-1. `focus_capture/config.toml` の `save_root` を保存先のフォルダに書き換えます。撮影するウィンドウは `[[target]]` に追加します（項目は FC-DS-001 の 2.2）。
-2. リポジトリのルートで起動します。
+1. リポジトリのルートで起動します。
 
    ```powershell
    python -m focus_capture.app
    # 別の設定ファイルを使う場合
-   python -m focus_capture.app --config D:\work\my_config.toml
+   python -m focus_capture.app --config C:\work\my_config.toml
    ```
+
+   `--config` を省略すると、作業ディレクトリ `~/.focus-capture/`（例: `C:\Users\<ユーザー>\.focus-capture\`）の `config.toml` を使います。初回はディレクトリと `config.toml` を同梱の雛形（`focus_capture/config.toml`）から作ります。既にある `config.toml` は上書きしません。
+
+2. 撮影するウィンドウは、作業ディレクトリの `config.toml` の `[[target]]` に追加します（項目は FC-DS-001 の 2.2）。Tera Term・Excel・Edge のルールを入れた実機確認用の雛形 `focus_capture/config_verify.toml` もあります。使う場合は `~/.focus-capture/config.toml` にコピーしてください。
+   - `save_root` を省略すると、設定ファイルと同じフォルダに画像と CSV を保存します。設定と証跡を1つのフォルダで管理できます。
+   - 別の場所に保存する場合は `save_root` を書きます。相対パスは設定ファイルのフォルダを起点にします。
 
 3. バーに案件ID（必要なら手順名）を入れ、モードを選びます。
    - 停止（グレー）: 撮影しません。
