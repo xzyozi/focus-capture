@@ -17,3 +17,18 @@ label_regex = '^(?P<label>[^ ]+) - '
 triggers = ["focus", "enter"]
 capture = "printwindow"
 delay_ms = 1000
+
+[[target]]
+name = "Excel"
+process = "EXCEL.EXE"
+label_regex = '^(?P<label>.+?) - Excel'
+triggers = ["focus", "title_change", "save"]
+capture = "auto"
+
+[[target]]
+name = "Edge"
+process = "msedge.exe"
+label_regex = '^(?P<label>.+?) - .*Microsoft.*Edge'
+triggers = ["title_change", "click"]
+capture = "screen"
+delay_ms = 1500

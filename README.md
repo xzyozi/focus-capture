@@ -19,7 +19,7 @@ Windows 上の手作業（Tera Term、Word、Excel、Web など）の証跡を�
 
    `--config` を省略すると、作業ディレクトリ `~/.focus-capture/`（例: `C:\Users\<ユーザー>\.focus-capture\`）の `config.toml` を使います。初回はディレクトリと `config.toml` を同梱の雛形（`focus_capture/config.toml`）から作ります。既にある `config.toml` は上書きしません。
 
-2. 撮影するウィンドウは、作業ディレクトリの `config.toml` の `[[target]]` に追加します（項目は FC-DS-001 の 2.2）。Tera Term・Excel・Edge のルールを入れた実機確認用の雛形 `focus_capture/config_verify.toml` もあります。使う場合は `~/.focus-capture/config.toml` にコピーしてください。
+2. 既定の許可リストには Tera Term・Excel・Edge のルールが入っています。撮影するウィンドウを増やす場合は、作業ディレクトリの `config.toml` の `[[target]]` に追加します（項目は FC-DS-001 の 2.2）。
    - `save_root` を省略すると、設定ファイルと同じフォルダに画像と CSV を保存します。設定と証跡を1つのフォルダで管理できます。
    - 別の場所に保存する場合は `save_root` を書きます。相対パスは設定ファイルのフォルダを起点にします。
 
