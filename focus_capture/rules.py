@@ -44,7 +44,7 @@ MOD_SHIFT = 0x0004
 MOD_WIN = 0x0008
 _MODIFIERS = {"CTRL": MOD_CONTROL, "ALT": MOD_ALT, "SHIFT": MOD_SHIFT, "WIN": MOD_WIN}
 
-_SETTINGS_KEYS = frozenset(["save_root", "hotkey_capture", "min_interval_ms"])
+_SETTINGS_KEYS = frozenset(["save_root", "hotkey_capture", "min_interval_ms", "burn_in"])
 _TARGET_KEYS = frozenset(
     ["name", "process", "class", "label_regex", "triggers", "capture", "delay_ms"]
 )
@@ -70,6 +70,7 @@ class Settings:
     save_root: str
     hotkey: Hotkey
     min_interval_ms: int
+    burn_in: bool = False
 
 
 @dataclass(frozen=True)
@@ -168,7 +169,10 @@ def _parse_settings(raw: object, base_dir: Path | None) -> Settings:
     interval = raw.get("min_interval_ms", DEFAULT_MIN_INTERVAL_MS)
     if not _is_int(interval) or not 0 <= interval <= MAX_MIN_INTERVAL_MS:
         raise ConfigError(f"settings.min_interval_ms は 0〜{MAX_MIN_INTERVAL_MS} の整数です")
-    return Settings(save_root, parse_hotkey(hotkey), interval)
+    burn_in = raw.get("burn_in", False)
+    if not isinstance(burn_in, bool):
+        raise ConfigError("settings.burn_in は true または false で指定してください")
+    return Settings(save_root, parse_hotkey(hotkey), interval, burn_in)
 
 
 def _optional_str(raw: dict[str, Any], key: str) -> str | None:

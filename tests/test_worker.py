@@ -71,6 +71,7 @@ class FakeWindows:
         self.grabs: list[tuple[str, int]] = []
         self.beeps: list[str] = []
         self.activated: list[int] = []
+        self.burns: list[str] = []
 
     def activate(self, hwnd: int) -> None:
         self.activated.append(hwnd)
@@ -101,6 +102,7 @@ class FakeWindows:
         return self._image(hwnd, False)
 
     def burn_in(self, image: Image, text: str, hwnd: int) -> Image:
+        self.burns.append(text)
         mark = hashlib.sha256(text.encode()).digest()[:4]
         return Image(image.width, image.height, mark + image.pixels[4:], image.pixel_hash)
 
@@ -347,6 +349,34 @@ class CaptureMethodTest(WorkerTestCase):
         self.ws.minimized.add(TERM)
         self.send("hotkey", TERM)
         self.assertEqual(self.rows("撮影スキップ")[0]["備考"], "最小化")
+
+
+class BurnInTest(WorkerTestCase):  # TC-027
+    def _worker_with(self, config_text: str) -> CaptureWorker:
+        return CaptureWorker(
+            parse_config(config_text),
+            self.storage,
+            self.session,
+            self.requests,
+            self.notices.append,
+            self.ws,
+            clock=lambda: self.time,
+            now=lambda: self.wall,
+        )
+
+    def test_off_by_default_does_not_burn(self) -> None:
+        self.set_mode(MODE_MANUAL)
+        self.send("hotkey", TERM)
+        self.assertEqual(len(self.images()), 1)
+        self.assertEqual(self.ws.burns, [])
+
+    def test_on_burns_with_stamp(self) -> None:
+        self.worker = self._worker_with(CONFIG.replace("[settings]", "[settings]\nburn_in = true"))
+        self.set_mode(MODE_MANUAL)
+        self.send("hotkey", TERM)
+        self.assertEqual(len(self.images()), 1)
+        self.assertEqual(len(self.ws.burns), 1)
+        self.assertIn("host01", self.ws.burns[0])
 
 
 class OtherRequestTest(WorkerTestCase):

@@ -5,7 +5,7 @@ document_number: "FC-DS-001"
 document_role: "normative"
 ssot_scope: "persistent_data"
 status: "draft"
-version: "1.2"
+version: "1.3"
 created_at: "2026-12-01"
 updated_at: "2026-12-02"
 author: "xzyozi"
@@ -129,6 +129,7 @@ erDiagram
 | `settings.save_root`       | 文字列   |  任意  |  不可  | 設定ファイルのフォルダ | 空でない文字列。絶対パスはそのまま使い、相対パスは設定ファイルのフォルダを起点にする。区切りは `/` と `\` のどちらでもよい                  | v1 で導入。v1.1 で任意にし、相対パスを許可（Issue #10） |
 | `settings.hotkey_capture`  | 文字列   |  任意  |  不可  | `Ctrl+Alt+S`           | 修飾キー（`Ctrl`、`Alt`、`Shift`、`Win`）を1つ以上と、キー（`A`〜`Z`、`0`〜`9`、`F1`〜`F12`）1つを `+` でつなぐ。大文字・小文字は区別しない | v1 で導入                                               |
 | `settings.min_interval_ms` | 整数     |  任意  |  不可  | `2000`                 | 0〜600000                                                                                                                                   | v1 で導入                                               |
+| `settings.burn_in`         | 真偽値   |  任意  |  不可  | `false`                | `true` のとき、画像の右下に撮影日時・ルール名・識別名を焼き込む。`false` のときは焼き込まない                                               | v1.2 で導入（Issue #15）                                |
 
 `[settings]` の未知のキーは設定全体のエラー（FC-DD-001 の ERR-001）とする。
 
@@ -304,3 +305,4 @@ erDiagram
 | Rev.1.0 | 2026-12-01 | xzyozi | 新規作成（FC-BD-001 と Issue #6 をもとに初版制定）                                                             |
 | Rev.1.1 | 2026-12-02 | xzyozi | Issue #10 に合わせ、作業ディレクトリ `~/.focus-capture/`、`save_root` の省略と相対パス、実機確認用の雛形を追加 |
 | Rev.1.2 | 2026-12-02 | xzyozi | Issue #12・#13 に合わせ、`button` トリガーと雛形の `label_regex` の修正を反映                                  |
+| Rev.1.3 | 2026-12-02 | xzyozi | Issue #15 に合わせ、`settings.burn_in`（既定オフ）を追加                                                       |

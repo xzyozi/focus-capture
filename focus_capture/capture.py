@@ -452,13 +452,15 @@ class CaptureWorker:
             self._skip(session, trigger, match, NOTE_DUPLICATE, warn=warn)
             return
         when = self.now()
-        text = f"{when:%Y-%m-%d %H:%M:%S} {rule.name} {match.label}"
-        try:
-            burned = self.ws.burn_in(image, text, info.hwnd)
-        except OSError as error:
-            self._fail(session, trigger, match, _error_note(error), when=when)
-            return
-        png = pngwriter.encode_png(burned.width, burned.height, burned.pixels)
+        rendered = image
+        if self.config.settings.burn_in:
+            text = f"{when:%Y-%m-%d %H:%M:%S} {rule.name} {match.label}"
+            try:
+                rendered = self.ws.burn_in(image, text, info.hwnd)
+            except OSError as error:
+                self._fail(session, trigger, match, _error_note(error), when=when)
+                return
+        png = pngwriter.encode_png(rendered.width, rendered.height, rendered.pixels)
         try:
             saved = self.storage.save_image(
                 session.case_id, when, rule.name, match.label, session.step_name, png
