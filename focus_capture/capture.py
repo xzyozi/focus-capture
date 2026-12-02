@@ -24,7 +24,8 @@ from focus_capture.rules import (
     CAPTURE_PRINTWINDOW,
     CAPTURE_SCREEN,
     DELAYED_TRIGGERS,
-    TRIGGER_HOTKEY,
+    MANUAL_TRIGGERS,
+    TRIGGER_BUTTON,
     Config,
     MatchResult,
     WindowInfo,
@@ -47,6 +48,7 @@ from focus_capture.storage import (
 
 BLANK_GRID = 128
 BLANK_THRESHOLD = 0.995
+ACTIVATE_WAIT = 0.2  # 撮影ボタンで対象を前面に戻してから撮るまでの秒数
 
 NOTE_NOT_TARGET = "対象外"
 NOTE_MIN_INTERVAL = "最短間隔"
@@ -227,6 +229,8 @@ class WindowSystem(Protocol):
 
     def is_foreground(self, hwnd: int) -> bool: ...
 
+    def activate(self, hwnd: int) -> None: ...
+
     def grab_printwindow(self, hwnd: int) -> Image: ...
 
     def grab_screen(self, hwnd: int) -> Image: ...
@@ -395,7 +399,7 @@ class CaptureWorker:
         session = self.session.snapshot()
         if session.mode == MODE_STOP:
             return
-        if session.mode == MODE_MANUAL and event.kind != TRIGGER_HOTKEY:
+        if session.mode == MODE_MANUAL and event.kind not in MANUAL_TRIGGERS:
             return
         if not session.case_id:
             return
@@ -404,10 +408,10 @@ class CaptureWorker:
             return
         match = match_rule(self.config.rules, info) if info is not None else None
         if match is None:
-            if event.kind == TRIGGER_HOTKEY:
+            if event.kind in MANUAL_TRIGGERS:
                 self._skip(session, event.kind, None, NOTE_NOT_TARGET, warn=True)
             return
-        if event.kind != TRIGGER_HOTKEY and event.kind not in match.rule.triggers:
+        if event.kind not in MANUAL_TRIGGERS and event.kind not in match.rule.triggers:
             return
         if event.kind in DELAYED_TRIGGERS and match.rule.delay_ms > 0:
             assert info is not None
@@ -421,7 +425,7 @@ class CaptureWorker:
     def _after_delay(
         self, event: TriggerEvent, info: WindowInfo, match: MatchResult, session: Session
     ) -> None:
-        if event.kind != TRIGGER_HOTKEY and self._last_saved_at is not None:
+        if event.kind not in MANUAL_TRIGGERS and self._last_saved_at is not None:
             elapsed_ms = (self.clock() - self._last_saved_at) * 1000
             if elapsed_ms < self.config.settings.min_interval_ms:
                 self._skip(session, event.kind, match, NOTE_MIN_INTERVAL)
@@ -432,7 +436,10 @@ class CaptureWorker:
         self, trigger: str, info: WindowInfo, match: MatchResult, session: Session
     ) -> None:
         rule = match.rule
-        warn = trigger == TRIGGER_HOTKEY
+        warn = trigger in MANUAL_TRIGGERS
+        if trigger == TRIGGER_BUTTON and not self.ws.is_minimized(info.hwnd):
+            # ボタンを押すとバーが前面になるため、撮影の前に対象を前面へ戻す。
+            self.ws.activate(info.hwnd)
         try:
             image, note = take_picture(self.ws, info.hwnd, rule.capture)
         except CaptureSkip as skip:
@@ -665,6 +672,13 @@ class Win32WindowSystem:
     def is_foreground(self, hwnd: int) -> bool:
         foreground = self._w.GetForegroundWindow()
         return bool(foreground) and self._root(int(foreground)) == hwnd
+
+    def activate(self, hwnd: int) -> None:
+        """対象を前面にし、描き直されるまで少し待つ。前面にできなくても例外にしない。"""
+        if self.is_foreground(hwnd):
+            return
+        if self._w.SetForegroundWindow(hwnd):
+            time.sleep(ACTIVATE_WAIT)
 
     def _window_rect(self, hwnd: int) -> tuple[int, int, int, int]:
         rect = self._w.RECT()

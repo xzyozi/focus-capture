@@ -13,6 +13,9 @@ from typing import Any
 from focus_capture.storage import MAX_RULE_NAME, UNKNOWN_LABEL, sanitize, sanitize_label
 
 TRIGGER_HOTKEY = "hotkey"
+TRIGGER_BUTTON = "button"
+# 利用者が明示的に撮影する手段。「手動のみ」でも使え、最短間隔の制限をかけない。
+MANUAL_TRIGGERS = frozenset([TRIGGER_HOTKEY, TRIGGER_BUTTON])
 TRIGGER_FOCUS = "focus"
 TRIGGER_ENTER = "enter"
 TRIGGER_CLICK = "click"
@@ -202,7 +205,7 @@ def _parse_rule(raw: object, used_names: set[str]) -> Rule:
     triggers_raw = raw.get("triggers", [])
     if not isinstance(triggers_raw, list) or not all(isinstance(t, str) for t in triggers_raw):
         raise _RuleError("triggers は文字列の配列で指定してください")
-    unknown_triggers = sorted(set(triggers_raw) - AUTO_TRIGGERS - {TRIGGER_HOTKEY})
+    unknown_triggers = sorted(set(triggers_raw) - AUTO_TRIGGERS - MANUAL_TRIGGERS)
     if unknown_triggers:
         raise _RuleError(f"未知のトリガーがあります: {', '.join(unknown_triggers)}")
     capture = raw.get("capture", CAPTURE_AUTO)
@@ -216,7 +219,7 @@ def _parse_rule(raw: object, used_names: set[str]) -> Rule:
         process=process,
         class_name=class_name,
         label_regex=regex,
-        triggers=frozenset(triggers_raw) - {TRIGGER_HOTKEY},
+        triggers=frozenset(triggers_raw) - MANUAL_TRIGGERS,
         capture=str(capture),
         delay_ms=delay,
     )

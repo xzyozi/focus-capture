@@ -70,6 +70,11 @@ class FakeWindows:
         self.minimized: set[int] = set()
         self.grabs: list[tuple[str, int]] = []
         self.beeps: list[str] = []
+        self.activated: list[int] = []
+
+    def activate(self, hwnd: int) -> None:
+        self.activated.append(hwnd)
+        self.foreground = hwnd
 
     def get_window_info(self, hwnd: int) -> WindowInfo | None:
         return self.windows.get(hwnd)
@@ -154,6 +159,53 @@ class WorkerTestCase(unittest.TestCase):
 
     def images(self) -> list[Path]:
         return sorted(self.root.rglob("*.png"))
+
+
+class ButtonTest(WorkerTestCase):  # TC-026
+    def test_stop_ignores_button(self) -> None:
+        self.send("button", TERM)
+        self.assertEqual(self.images(), [])
+        self.assertEqual(self.ws.activated, [])
+
+    def test_button_activates_target_and_captures_in_manual(self) -> None:
+        self.set_mode(MODE_MANUAL)
+        self.ws.foreground = OWN
+        self.send("button", TERM)
+        self.assertEqual(self.ws.activated, [TERM])
+        self.assertEqual(len(self.images()), 1)
+        self.assertEqual(self.rows("撮影")[0]["トリガー"], "button")
+
+    def test_button_is_not_limited_by_min_interval(self) -> None:
+        self.set_mode(MODE_AUTO)
+        self.send("button", TERM)
+        self.ws.content[TERM] = 9
+        self.advance(0.5)
+        self.send("button", TERM)
+        self.assertEqual(len(self.images()), 2)
+
+    def test_button_screen_method_succeeds_after_activation(self) -> None:
+        self.set_mode(MODE_MANUAL)
+        self.ws.foreground = OWN
+        self.ws.blank_printwindow.add(BOOK)
+        self.send("button", BOOK)
+        self.assertEqual(self.ws.grabs, [("printwindow", BOOK), ("screen", BOOK)])
+        self.assertEqual(len(self.images()), 1)
+
+    def test_button_not_target_warns(self) -> None:
+        self.set_mode(MODE_MANUAL)
+        self.send("button", OTHER)
+        self.send("button", 0)
+        notes = [row["備考"] for row in self.rows("撮影スキップ")]
+        self.assertEqual(notes, ["対象外", "対象外"])
+        self.assertEqual(self.ws.beeps.count("warning"), 2)
+        self.assertEqual(self.ws.activated, [])
+
+    def test_button_does_not_restore_minimized(self) -> None:
+        self.set_mode(MODE_MANUAL)
+        self.ws.minimized.add(TERM)
+        self.send("button", TERM)
+        self.assertEqual(self.ws.activated, [])
+        self.assertEqual(self.rows("撮影スキップ")[0]["備考"], "最小化")
 
 
 class ModeTest(WorkerTestCase):

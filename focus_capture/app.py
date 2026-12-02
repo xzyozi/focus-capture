@@ -134,6 +134,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     actions = BarActions(
         change_mode=change_mode,
         change_step=lambda step: session.update(step_name=step),
+        capture=watcher.request_button,
         delete_last=lambda: requests.put(DeleteLastRequest()),
         request_report=lambda case_id, day: requests.put(ReportRequest(case_id, day)),
         drain_notices=drain,

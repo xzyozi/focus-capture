@@ -186,6 +186,17 @@ class PrepareWorkDirTest(unittest.TestCase):  # TC-024
         self.assertEqual([rule.name for rule in config.rules], ["TeraTerm"])
         self.assertEqual(config.warnings, ())
 
+    def test_templates_match_real_tera_term_title(self) -> None:  # TC-025
+        title = "192.0.2.10 - user@host:~ VT"
+        for template in (BUNDLED_CONFIG, VERIFY_CONFIG):
+            with self.subTest(template=template.name):
+                rules = load_config(template).rules
+                match = match_rule(rules, window("ttermpro.exe", "VTWin32", title))
+                assert match is not None
+                self.assertEqual((match.rule.name, match.label), ("TeraTerm", "192.0.2.10"))
+                other = window("notepad.exe", "Notepad", title)
+                self.assertIsNone(match_rule(rules, other))
+
     def test_verify_template_has_three_rules(self) -> None:
         config = load_config(VERIFY_CONFIG)
         self.assertEqual([rule.name for rule in config.rules], ["TeraTerm", "Excel", "Edge"])
