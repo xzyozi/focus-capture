@@ -20,6 +20,7 @@ MODE_AUTO = 2
 
 HOTKEY_ID = 1
 WM_SET_MODE = w.WM_APP + 1
+WM_CAPTURE_BUTTON = w.WM_APP + 2
 
 # フックのコールバックは、ガベージコレクションで解放されないようモジュール変数で保持する。
 _win_event_proc: Any = None
@@ -46,7 +47,11 @@ class Watcher:
         self._ready = threading.Event()
         self._thread_id = 0
         self._hotkey_registered = False
-        self._event_hooks: list[int] = []
+        self._foreground_hook: int | None = None
+        self._name_hook: int | None = None
+        self._emit_focus = False
+        # 自プロセス以外で最後に前面になったウィンドウ（撮影ボタンの対象）。
+        self._last_foreign = 0
         self._keyboard_hook: int | None = None
         self._mouse_hook: int | None = None
         self._keys_down: set[int] = set()
@@ -59,6 +64,10 @@ class Watcher:
 
     def set_mode(self, mode: int) -> None:
         w.PostThreadMessageW(self._thread_id, WM_SET_MODE, mode, 0)
+
+    def request_button(self) -> None:
+        """撮影ボタン。バーの前に前面にあったウィンドウを対象に `button` を積む。"""
+        w.PostThreadMessageW(self._thread_id, WM_CAPTURE_BUTTON, 0, 0)
 
     def stop(self, timeout: float = 3.0) -> None:
         if self._thread_id:
@@ -75,6 +84,8 @@ class Watcher:
         # メッセージキューを作ってから、スレッドIDを公開する。
         w.PeekMessageW(ctypes.byref(message), None, 0, 0, w.PM_NOREMOVE)
         self._thread_id = int(w.GetCurrentThreadId())
+        # 前面の切り替えは、撮影ボタンの対象を覚えるため起動中は常に監視する。
+        self._foreground_hook = self._set_event_hook(None, True, w.EVENT_SYSTEM_FOREGROUND)
         self._ready.set()
         try:
             while True:
@@ -83,6 +94,8 @@ class Watcher:
                     break
                 if not message.hWnd and message.message == WM_SET_MODE:
                     self._apply_mode(int(message.wParam))
+                elif not message.hWnd and message.message == WM_CAPTURE_BUTTON:
+                    self._emit("button", self._last_foreign, time.monotonic())
                 elif message.message == w.WM_HOTKEY and message.wParam == HOTKEY_ID:
                     self._emit("hotkey", self._foreground(), time.monotonic())
                 else:
@@ -90,16 +103,22 @@ class Watcher:
                     w.DispatchMessageW(ctypes.byref(message))
         finally:
             self._apply_mode(MODE_STOP)
+            self._foreground_hook = self._set_event_hook(
+                self._foreground_hook, False, w.EVENT_SYSTEM_FOREGROUND
+            )
 
     def _apply_mode(self, mode: int) -> None:
         """モードに合わせてフックとホットキーを設置・解除する（FC-DD-001 の F-004 の表）。"""
         want_hotkey = mode in (MODE_MANUAL, MODE_AUTO)
         auto = mode == MODE_AUTO
-        want_events = auto and bool(self._triggers & {"focus", "title_change"})
+        self._emit_focus = auto and "focus" in self._triggers
+        want_title = auto and "title_change" in self._triggers
         want_keyboard = auto and bool(self._triggers & {"enter", "save"})
         want_mouse = auto and "click" in self._triggers
         self._set_hotkey(want_hotkey)
-        self._set_event_hooks(want_events)
+        self._name_hook = self._set_event_hook(
+            self._name_hook, want_title, w.EVENT_OBJECT_NAMECHANGE
+        )
         self._keyboard_hook = self._set_hook(
             self._keyboard_hook, want_keyboard, w.WH_KEYBOARD_LL, _keyboard_proc, "キーボード"
         )
@@ -120,23 +139,18 @@ class Watcher:
             w.UnregisterHotKey(None, HOTKEY_ID)
             self._hotkey_registered = False
 
-    def _set_event_hooks(self, enabled: bool) -> None:
-        if enabled and not self._event_hooks:
+    def _set_event_hook(self, current: int | None, enabled: bool, event: int) -> int | None:
+        if enabled and current is None:
             flags = w.WINEVENT_OUTOFCONTEXT | w.WINEVENT_SKIPOWNPROCESS
-            for event in (w.EVENT_SYSTEM_FOREGROUND, w.EVENT_OBJECT_NAMECHANGE):
-                if event == w.EVENT_OBJECT_NAMECHANGE and "title_change" not in self._triggers:
-                    continue
-                if event == w.EVENT_SYSTEM_FOREGROUND and "focus" not in self._triggers:
-                    continue
-                hook = w.SetWinEventHook(event, event, None, _win_event_proc, 0, 0, flags)
-                if hook:
-                    self._event_hooks.append(int(hook))
-                else:
-                    self._on_error("フック設置エラー")
-        elif not enabled and self._event_hooks:
-            for hook in self._event_hooks:
-                w.UnhookWinEvent(hook)
-            self._event_hooks.clear()
+            hook = w.SetWinEventHook(event, event, None, _win_event_proc, 0, 0, flags)
+            if not hook:
+                self._on_error("フック設置エラー")
+                return None
+            return int(hook)
+        if not enabled and current is not None:
+            w.UnhookWinEvent(current)
+            return None
+        return current
 
     def _set_hook(
         self, current: int | None, enabled: bool, kind: int, proc: Any, name: str
@@ -172,7 +186,10 @@ class Watcher:
             if not hwnd:
                 return
             if event == w.EVENT_SYSTEM_FOREGROUND:
-                self._emit("focus", int(hwnd), time.monotonic())
+                # WINEVENT_SKIPOWNPROCESS のため、バーが前面になっても届かない。
+                self._last_foreign = int(hwnd)
+                if self._emit_focus:
+                    self._emit("focus", int(hwnd), time.monotonic())
             elif (
                 event == w.EVENT_OBJECT_NAMECHANGE
                 and id_object == w.OBJID_WINDOW

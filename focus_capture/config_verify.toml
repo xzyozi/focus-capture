@@ -1,5 +1,6 @@
 # 実機確認（FC-TEST-001 の TC-101〜TC-113）用の設定の雛形（UTF-8、BOM なし）。
 # ~/.focus-capture/config.toml にコピーして使う。ルールは Issue #6 の 5.3 の設定例と同じ。
+# ただし Tera Term の label_regex は、実際のタイトル（例: 192.0.2.10 - user@host:~ VT）に合わせている。
 # save_root を省略しているため、コピー先のフォルダに画像と CSV を保存する。
 
 [settings]
@@ -10,7 +11,7 @@ min_interval_ms = 2000
 name = "TeraTerm"
 process = "ttermpro.exe"
 class = "VTWin32"
-label_regex = '^(?P<label>[^ ]+) - Tera Term'
+label_regex = '^(?P<label>[^ ]+) - '
 triggers = ["focus", "enter"]
 capture = "printwindow"
 delay_ms = 1000

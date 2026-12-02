@@ -35,6 +35,7 @@ class BarActions:
 
     change_mode: Callable[[str, str, str, str], None]  # 変更前、変更後、案件ID、手順名
     change_step: Callable[[str], None]
+    capture: Callable[[], None]
     delete_last: Callable[[], None]
     request_report: Callable[[str, date], None]
     drain_notices: Callable[[], Sequence[Notice]]
@@ -102,6 +103,10 @@ class Bar:
 
         buttons = tk.Frame(self.full)
         buttons.pack(fill="x", pady=(4, 0))
+        self.capture_button = tk.Button(
+            buttons, text="撮影", command=actions.capture, state="disabled"
+        )
+        self.capture_button.pack(side="left", padx=(0, 4))
         tk.Button(buttons, text="直前の1枚を削除", command=actions.delete_last).pack(side="left")
         tk.Button(buttons, text="HTMLレポート出力", command=self._on_report).pack(
             side="left", padx=4
@@ -175,6 +180,7 @@ class Bar:
         self.mode = new_mode
         self.case_var.set(case_id)
         self.case_entry.configure(state="normal" if new_mode == MODE_STOP else "disabled")
+        self.capture_button.configure(state="disabled" if new_mode == MODE_STOP else "normal")
         self._apply_colors()
         self.show_status("")
         self.actions.change_mode(old_mode, new_mode, case_id, self.step_var.get())
