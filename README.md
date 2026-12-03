@@ -7,6 +7,10 @@ Windows 上の手作業（Tera Term、Word、Excel、Web など）の証跡を�
 - Windows 10/11（64bit）
 - Python 3.11 以上（標準モジュールのみ。`pip install` は不要）
 
+## 配布
+
+ソース（スクリプト）のまま配ります。`focus_capture/` フォルダを配布先にコピーし、その親フォルダで `python -m focus_capture.app` を実行します。Python の埋め込み版は同梱しないため、配布先の端末には Python 3.11 以上が必要です。`tests/` と `docs/` は配布しません。
+
 ## 使い方
 
 1. リポジトリのルートで起動します。
