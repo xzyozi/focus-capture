@@ -32,6 +32,7 @@ CAPTURE_AUTO = "auto"
 CAPTURE_METHODS = frozenset([CAPTURE_PRINTWINDOW, CAPTURE_SCREEN, CAPTURE_AUTO])
 
 CONFIG_FILE_NAME = "config.toml"
+FALLBACK_RULE_NAME = "その他"
 DEFAULT_HOTKEY = "Ctrl+Alt+S"
 DEFAULT_MIN_INTERVAL_MS = 2000
 MAX_MIN_INTERVAL_MS = 600_000
@@ -308,6 +309,16 @@ def _matches(rule: Rule, info: WindowInfo) -> bool:
     if rule.label_regex is not None and rule.label_regex.search(info.title) is None:
         return False
     return True
+
+
+def fallback_match(info: WindowInfo) -> MatchResult:
+    """ルールに一致しないウィンドウを、手動撮影で撮るための結果を返す（FC-DD-001 の F-003）。
+
+    ルール名は `その他`、撮影方式は `auto`、識別名はウィンドウタイトルを置き換えた値とする。
+    """
+    return MatchResult(
+        Rule(name=FALLBACK_RULE_NAME, capture=CAPTURE_AUTO), sanitize_label(info.title)
+    )
 
 
 def match_rule(rules: tuple[Rule, ...], info: WindowInfo) -> MatchResult | None:

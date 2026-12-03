@@ -193,13 +193,12 @@ class ButtonTest(WorkerTestCase):  # TC-026
         self.assertEqual(self.ws.grabs, [("printwindow", BOOK), ("screen", BOOK)])
         self.assertEqual(len(self.images()), 1)
 
-    def test_button_not_target_warns(self) -> None:
+    def test_button_without_foreground_window_warns(self) -> None:
         self.set_mode(MODE_MANUAL)
-        self.send("button", OTHER)
         self.send("button", 0)
         notes = [row["備考"] for row in self.rows("撮影スキップ")]
-        self.assertEqual(notes, ["対象外", "対象外"])
-        self.assertEqual(self.ws.beeps.count("warning"), 2)
+        self.assertEqual(notes, ["対象外"])
+        self.assertEqual(self.ws.beeps.count("warning"), 1)
         self.assertEqual(self.ws.activated, [])
 
     def test_button_does_not_restore_minimized(self) -> None:
@@ -208,6 +207,60 @@ class ButtonTest(WorkerTestCase):  # TC-026
         self.send("button", TERM)
         self.assertEqual(self.ws.activated, [])
         self.assertEqual(self.rows("撮影スキップ")[0]["備考"], "最小化")
+
+
+class ManualAnyWindowTest(WorkerTestCase):  # TC-028
+    def test_hotkey_captures_window_without_rule(self) -> None:
+        self.set_mode(MODE_MANUAL)
+        self.send("hotkey", OTHER)
+        self.assertEqual(len(self.images()), 1)
+        row = self.rows("撮影")[0]
+        self.assertEqual(
+            (row["トリガー"], row["ルール名"], row["識別名"]), ("hotkey", "その他", "memo")
+        )
+        self.assertEqual(self.rows("撮影スキップ"), [])
+        self.assertIn("その他", str(self.images()[0]))
+
+    def test_button_captures_window_without_rule(self) -> None:
+        self.set_mode(MODE_MANUAL)
+        self.ws.foreground = OWN
+        self.send("button", OTHER)
+        self.assertEqual(self.ws.activated, [OTHER])
+        self.assertEqual(self.rows("撮影")[0]["ルール名"], "その他")
+
+    def test_fallback_uses_auto_method(self) -> None:
+        self.set_mode(MODE_MANUAL)
+        self.ws.foreground = OTHER
+        self.ws.blank_printwindow.add(OTHER)
+        self.send("hotkey", OTHER)
+        self.assertEqual(self.ws.grabs, [("printwindow", OTHER), ("screen", OTHER)])
+        self.assertEqual(self.rows("撮影")[0]["備考"], "screenで撮り直し")
+
+    def test_empty_title_label_is_unknown(self) -> None:
+        self.set_mode(MODE_MANUAL)
+        self.ws.windows[OTHER] = WindowInfo(OTHER, 3, "notepad.exe", "N", "")
+        self.send("hotkey", OTHER)
+        self.assertEqual(self.rows("撮影")[0]["識別名"], "unknown")
+
+    def test_auto_triggers_still_require_rule(self) -> None:
+        self.set_mode(MODE_AUTO)
+        for kind in ("focus", "enter", "click", "title_change", "save"):
+            self.send(kind, OTHER)
+            self.advance(5)
+        self.assertEqual(self.images(), [])
+        self.assertEqual(self.rows("撮影スキップ"), [])
+
+    def test_matching_rule_is_still_used(self) -> None:
+        self.set_mode(MODE_MANUAL)
+        self.send("hotkey", TERM)
+        row = self.rows("撮影")[0]
+        self.assertEqual((row["ルール名"], row["識別名"]), ("Term", "host01"))
+
+    def test_stop_and_own_window_are_not_captured(self) -> None:
+        self.send("hotkey", OTHER)
+        self.set_mode(MODE_MANUAL)
+        self.send("hotkey", OWN)
+        self.assertEqual(self.images(), [])
 
 
 class ModeTest(WorkerTestCase):
@@ -239,10 +292,10 @@ class ModeTest(WorkerTestCase):
         self.send("title_change", BOOK)
         self.assertEqual(self.images(), [])
 
-    def test_hotkey_not_target_is_logged(self) -> None:
+    def test_hotkey_without_foreground_window_is_logged(self) -> None:
         self.set_mode(MODE_MANUAL)
-        self.send("hotkey", OTHER)
-        self.send("focus", OTHER)
+        self.send("hotkey", 0)
+        self.send("focus", 0)
         self.send("hotkey", OWN)
         skips = self.rows("撮影スキップ")
         self.assertEqual([row["備考"] for row in skips], ["対象外"])

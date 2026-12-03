@@ -11,6 +11,7 @@ from focus_capture.rules import (
     MOD_CONTROL,
     ConfigError,
     WindowInfo,
+    fallback_match,
     load_config,
     match_rule,
     parse_config,
@@ -214,6 +215,21 @@ class PrepareWorkDirTest(unittest.TestCase):  # TC-024
         word_match = match_rule(rules, word)
         assert word_match is not None
         self.assertEqual((word_match.rule.name, word_match.label), ("Word", "報告書"))
+
+
+class FallbackMatchTest(unittest.TestCase):  # TC-028
+    def test_fallback_values(self) -> None:
+        match = fallback_match(window("notepad.exe", "Notepad", "a:b - メモ帳"))
+        self.assertEqual(match.rule.name, "その他")
+        self.assertEqual(match.rule.capture, "auto")
+        self.assertEqual(match.rule.triggers, frozenset())
+        self.assertEqual(match.label, "a_b - メモ帳")
+
+    def test_empty_title_is_unknown(self) -> None:
+        self.assertEqual(fallback_match(window(title="")).label, "unknown")
+
+    def test_long_title_is_truncated(self) -> None:
+        self.assertLessEqual(len(fallback_match(window(title="x" * 500)).label), 64)
 
 
 class MatchRuleTest(unittest.TestCase):

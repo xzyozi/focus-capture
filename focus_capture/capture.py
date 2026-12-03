@@ -29,6 +29,7 @@ from focus_capture.rules import (
     Config,
     MatchResult,
     WindowInfo,
+    fallback_match,
     match_rule,
 )
 from focus_capture.storage import (
@@ -407,6 +408,9 @@ class CaptureWorker:
         if info is not None and info.pid == self.ws.own_pid:
             return
         match = match_rule(self.config.rules, info) if info is not None else None
+        if match is None and info is not None and event.kind in MANUAL_TRIGGERS:
+            # 手動撮影は利用者が対象を選んで押すため、ルールに一致しなくても撮る。
+            match = fallback_match(info)
         if match is None:
             if event.kind in MANUAL_TRIGGERS:
                 self._skip(session, event.kind, None, NOTE_NOT_TARGET, warn=True)
