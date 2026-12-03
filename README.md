@@ -1,6 +1,6 @@
 # focus-capture
 
-Windows 上の手作業（Tera Term、Word、Excel、Web など）の証跡を、許可リストに一致するウィンドウだけ撮影して規則的なフォルダ構成で保存するツールです。操作は人が行い、ツールは撮影だけを担当します。要件は [Issue #6](https://github.com/xzyozi/focus-capture/issues/6)、設計は `docs/design/` を参照してください。
+Windows 上の手作業（Tera Term、Word、Excel、Web など）の証跡を、自動撮影は許可リストに一致するウィンドウだけ、手動撮影は前面のウィンドウを撮影して、規則的なフォルダ構成で保存するツールです。操作は人が行い、ツールは撮影だけを担当します。要件は [Issue #6](https://github.com/xzyozi/focus-capture/issues/6)、設計は `docs/design/` を参照してください。
 
 ## 必要な環境
 
@@ -19,7 +19,7 @@ Windows 上の手作業（Tera Term、Word、Excel、Web など）の証跡を�
 
    `--config` を省略すると、作業ディレクトリ `~/.focus-capture/`（例: `C:\Users\<ユーザー>\.focus-capture\`）の `config.toml` を使います。初回はディレクトリと `config.toml` を同梱の雛形（`focus_capture/config.toml`）から作ります。既にある `config.toml` は上書きしません。
 
-2. 既定の許可リストには Tera Term・Excel・Edge・Word のルールが入っています。撮影するウィンドウを増やす場合は、作業ディレクトリの `config.toml` の `[[target]]` に追加します（項目は FC-DS-001 の 2.2）。
+2. 既定の許可リストには Tera Term・Excel・Edge・Word のルールが入っています。自動モードで撮影するウィンドウを増やす場合は、作業ディレクトリの `config.toml` の `[[target]]` に追加します（項目は FC-DS-001 の 2.2）。ホットキーと「撮影」ボタンでは、許可リストにないウィンドウも撮影できます。その場合のルール名は `その他`、識別名はウィンドウタイトルになります。
    - `save_root` を省略すると、設定ファイルと同じフォルダに画像と CSV を保存します。設定と証跡を1つのフォルダで管理できます。
    - 別の場所に保存する場合は `save_root` を書きます。相対パスは設定ファイルのフォルダを起点にします。
 
