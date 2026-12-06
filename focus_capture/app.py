@@ -82,8 +82,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     dpi_warning = _set_dpi_awareness()  # tkinter を初期化する前に行う
 
     mutex = w.CreateMutexW(None, False, MUTEX_NAME)
-    if not mutex or ctypes.get_last_error() == w.ERROR_ALREADY_EXISTS:
+    if not mutex:
+        _show_error("ミューテックス作成に失敗しました")
+        return 1
+    if ctypes.get_last_error() == w.ERROR_ALREADY_EXISTS:
         _show_error("既に起動しています")
+        w.CloseHandle(mutex)
         return 1
 
     try:
@@ -92,6 +96,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     except ConfigError as error:
         _show_error(str(error))
         return 1
+    finally:
+        w.CloseHandle(mutex)
 
     import tkinter as tk
 
