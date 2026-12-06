@@ -15,7 +15,7 @@ from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass, replace
 from datetime import date, datetime
-from typing import Protocol
+from typing import Protocol, TypeAlias
 
 from focus_capture import pngwriter
 from focus_capture.report import ReportError, generate_report
@@ -96,7 +96,7 @@ class StopRequest:
     pass
 
 
-Request = (
+Request: TypeAlias = (
     TriggerEvent
     | DeleteLastRequest
     | ReportRequest

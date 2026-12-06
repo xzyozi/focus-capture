@@ -9,6 +9,7 @@ from __future__ import annotations
 import argparse
 import ctypes
 import queue
+import signal
 import sys
 import threading
 import time
@@ -92,6 +93,14 @@ def main(argv: Sequence[str] | None = None) -> int:
     except ConfigError as error:
         _show_error(str(error))
         return 1
+
+    # SIGINT/SIGTERM ハンドラでミューテックスを確実に解放
+    def _signal_handler(signum: int, frame: object) -> None:
+        w.CloseHandle(mutex)
+        sys.exit(0)
+
+    signal.signal(signal.SIGINT, _signal_handler)
+    signal.signal(signal.SIGTERM, _signal_handler)
 
     import tkinter as tk
 
