@@ -5,9 +5,9 @@ document_number: "FC-TEST-001"
 document_role: "evidence"
 ssot_scope: "test_evidence"
 status: "draft"
-version: "1.7"
+version: "1.8"
 created_at: "2026-12-01"
-updated_at: "2026-12-02"
+updated_at: "2026-12-06"
 author: "xzyozi"
 owner: "xzyozi"
 purpose: "撮影ツールの単体テストと実機確認のケースを、FC-DD-001 の機能テスト要件に対応付けて計画し、段階ごとの結果と証跡を記録するため"
@@ -27,7 +27,7 @@ related_documents:
 ## 1. 目的・対象範囲
 
 - **目的**: FC-DD-001 の機能テスト要件（TR-001〜TR-017）と、Issue #6 の9章の段階ごとの完了条件を満たすことを確認する。
-- **テスト対象**: `focus_capture/` の各モジュール（FC-BD-001 の C-001〜C-009）。
+- **テスト対象**: `focus_capture/` の各モジュール（FC-BD-001 の C-001〜C-010）。
 - **対象外**: 配布物の動作（ソースのまま配るため、開発環境の実機確認と同じ。FC-ENV-001 の 4.3）、性能の数値計測（段階1の実機確認で目安だけを見る）。
 - **関連する要求・設計**: [Issue #6](https://github.com/xzyozi/focus-capture/issues/6)、[FC-DD-001](../design/FC-DD-001_詳細設計書.md) の5章、[FC-DS-001](../design/FC-DS-001_データ構造仕様書.md)。
 
@@ -183,6 +183,7 @@ TC-015 の「Windows で使えない9文字」は、FC-DS-001 の 2.2.4 の 1. �
 | Rev.1.1 | 2026-12-01 | xzyozi | 実装後の単体テストと動作確認の結果を記録し、EX-004・EX-005 を追加                                  |
 | Rev.1.2 | 2026-12-02 | xzyozi | Issue #10 に合わせ、TC-023・TC-024 と RUN-003 を追加し、実機確認の前提条件を作業ディレクトリに変更 |
 | Rev.1.3 | 2026-12-02 | xzyozi | Issue #12・#13 に合わせ、TC-025・TC-026 と RUN-004 を追加し、TC-101 に撮影ボタンを追記             |
+| Rev.1.4 | 2026-12-06 | xzyozi | Issue #24 に合わせ、テスト対象コンポーネントの範囲を C-001〜C-010 に更新                         |
 | Rev.1.4 | 2026-12-02 | xzyozi | Issue #15 に合わせ、TC-027（焼き込みの切り替え）と RUN-005 を追加                                  |
 | Rev.1.5 | 2026-12-02 | xzyozi | Issue #17 に合わせ、既定の許可リストに Excel・Edge・Word を追加し、TC-024・TC-025 と前提条件を更新 |
 | Rev.1.6 | 2026-12-02 | xzyozi | Issue #19 に合わせ、TC-028 と RUN-007 を追加し、TC-105 を手動撮影のフォールバックに変更            |
