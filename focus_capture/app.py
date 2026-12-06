@@ -17,7 +17,11 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from focus_capture import winapi as w
-from focus_capture.capture import (
+from focus_capture.capture import Win32WindowSystem
+from focus_capture.rules import ConfigError, load_config, prepare_work_dir
+from focus_capture.storage import MODES, Storage
+from focus_capture.watcher import Watcher
+from focus_capture.worker import (
     CaptureWorker,
     DeleteLastRequest,
     ModeChangedRequest,
@@ -28,11 +32,7 @@ from focus_capture.capture import (
     TriggerEvent,
     UiNotice,
     WatcherErrorRequest,
-    Win32WindowSystem,
 )
-from focus_capture.rules import ConfigError, load_config, prepare_work_dir
-from focus_capture.storage import MODES, Storage
-from focus_capture.watcher import Watcher
 
 MUTEX_NAME = "Local\\focus-capture"
 CONFIG_TEMPLATE = Path(__file__).with_name("config.toml")
