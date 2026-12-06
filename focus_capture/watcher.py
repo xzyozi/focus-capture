@@ -45,6 +45,7 @@ class Watcher:
         self._on_error = on_error
         self._thread = threading.Thread(target=self._run, name="watcher", daemon=False)
         self._ready = threading.Event()
+        self._stopped = threading.Event()  # 追加: スレッド終了確認用イベント
         self._thread_id = 0
         self._hotkey_registered = False
         self._foreground_hook: int | None = None
@@ -72,6 +73,8 @@ class Watcher:
     def stop(self, timeout: float = 3.0) -> None:
         if self._thread_id:
             w.PostThreadMessageW(self._thread_id, w.WM_QUIT, 0, 0)
+        # _stopped イベントがセットされるまで待機（メッセージループの break を確実に待つ）
+        self._stopped.wait(timeout)
         self._thread.join(timeout)
 
     # スレッド ------------------------------------------------------------------
@@ -106,6 +109,7 @@ class Watcher:
             self._foreground_hook = self._set_event_hook(
                 self._foreground_hook, False, w.EVENT_SYSTEM_FOREGROUND
             )
+            self._stopped.set()  # 追加: スレッド終了を通知
 
     def _apply_mode(self, mode: int) -> None:
         """モードに合わせてフックとホットキーを設置・解除する（FC-DD-001 の F-004 の表）。"""
