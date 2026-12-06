@@ -245,12 +245,18 @@ class Storage:
             raise StorageError("ルール名が空です")
         label_text = sanitize_label(label)
         file_name = image_file_name(seq, when, step_name)
+        case_folder = self.case_folder(case_id)
         day = self.day_dir(case_id, when.date())
         path = day / rule / label_text / file_name
         while len(str(path.absolute())) > MAX_PATH_LENGTH:
-            if len(label_text) <= MIN_LABEL_ON_LONG_PATH:
+            if len(label_text) > MIN_LABEL_ON_LONG_PATH:
+                label_text = _trim(label_text[:-1])
+            elif len(rule) > 1:
+                rule = rule[:-1]
+            elif len(case_folder) > 1:
+                case_folder = case_folder[:-1]
+            else:
                 raise StorageError("保存パスが長すぎます")
-            label_text = _trim(label_text[:-1])
             path = day / rule / label_text / file_name
         self._check_inside(path)
         return path
