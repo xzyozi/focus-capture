@@ -42,6 +42,26 @@ Windows 上の手作業（Tera Term、Word、Excel、Web など）の証跡を�
 - 管理者権限で動くアプリを撮影するには、ツールも管理者権限で起動してください。
 - ログの CSV は BOM なしの UTF-8 です。Excel では「データの取り込み」で UTF-8 を指定して開いてください。
 
+## AI エージェントから使う（CLI）
+
+AI エージェントがコマンドラインから撮影するための CLI があります（[Issue #31](https://github.com/xzyozi/focus-capture/issues/31)）。バーやホットキーは使わず、1 回の呼び出しで 1 件の処理をして終了します。標準出力に UTF-8 の JSON を 1 つ出します。
+
+```powershell
+# 撮影できるウィンドウを一覧する（--process、--title-regex で絞り込める）
+python -m focus_capture.cli windows
+# hwnd で指定して撮影する（または --process / --title-regex で 1 件に絞る）
+python -m focus_capture.cli capture --case-id CASE001 --step 手順1 --hwnd 197882
+# その日の HTML レポートを出力する（--date YYYYMMDD。省略時は当日）
+python -m focus_capture.cli report --case-id CASE001
+```
+
+- 撮影は手動撮影と同じ動きです。許可リストにないウィンドウは `その他` で撮り、CSV のトリガー列は `cli` になります。`--config` を省略した場合の設定ファイルと保存先は、バーと同じです。
+- 対象は `--hwnd` か `--process` / `--title-regex` で指定します。前面のウィンドウは既定にしません。複数のウィンドウに一致すると、撮影せずに `candidates` で候補を返すので、`--hwnd` で指定し直してください。
+- JSON は、`status`（`ok`・`saved`・`skipped`・`failed`・`error`）、`reason`（理由の識別子）、`message`、`warnings` と、サブコマンドごとのキーを持ちます。キーは `status` が変わっても同じです。
+- 終了コードは、`0`=成功、`1`=スキップ（最小化、対象なしなど）、`2`=失敗（黒画像など）、`3`=引数・設定・排他制御のエラーです。
+- バーが起動中は `capture` を実行できません（`gui_running`）。書き込みを 1 つのプロセスに保つためです。CLI 同士は順番に実行されます。`windows` と `report` は、バーが起動中でも実行できます。
+- `windows` の出力にはウィンドウタイトルが含まれます。Tera Term などでは接続先のホスト名が含まれる場合があります。
+
 ## 開発
 
 開発用ツール（Ruff、Mypy、Pytest）は uv で管理します（FC-ENV-001）。

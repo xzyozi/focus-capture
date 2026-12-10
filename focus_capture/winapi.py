@@ -31,6 +31,7 @@ WINEVENTPROC = ctypes.WINFUNCTYPE(
     wintypes.DWORD,
 )
 HOOKPROC = ctypes.WINFUNCTYPE(LRESULT, ctypes.c_int, wintypes.WPARAM, wintypes.LPARAM)
+WNDENUMPROC = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
 
 
 class KBDLLHOOKSTRUCT(ctypes.Structure):
@@ -75,8 +76,12 @@ BI_RGB = 0
 SRCCOPY = 0x00CC0020
 CAPTUREBLT = 0x40000000
 DWMWA_EXTENDED_FRAME_BOUNDS = 9
+DWMWA_CLOAKED = 14
 PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
 ERROR_ALREADY_EXISTS = 183
+WAIT_OBJECT_0 = 0x00000000
+WAIT_ABANDONED = 0x00000080
+WAIT_TIMEOUT = 0x00000102
 
 EVENT_SYSTEM_FOREGROUND = 0x0003
 EVENT_OBJECT_NAMECHANGE = 0x800C
@@ -155,6 +160,8 @@ GetWindowTextW = _fn(_user32, "GetWindowTextW", INT, HWND, wintypes.LPWSTR, INT)
 IsIconic = _fn(_user32, "IsIconic", BOOL, HWND)
 SetForegroundWindow = _fn(_user32, "SetForegroundWindow", BOOL, HWND)
 IsWindow = _fn(_user32, "IsWindow", BOOL, HWND)
+IsWindowVisible = _fn(_user32, "IsWindowVisible", BOOL, HWND)
+EnumWindows = _fn(_user32, "EnumWindows", BOOL, WNDENUMPROC, wintypes.LPARAM)
 GetWindowRect = _fn(_user32, "GetWindowRect", BOOL, HWND, ctypes.POINTER(RECT))
 PrintWindow = _fn(_user32, "PrintWindow", BOOL, HWND, HDC, UINT)
 GetDC = _fn(_user32, "GetDC", HDC, HWND)
@@ -249,6 +256,8 @@ QueryFullProcessImageNameW = _fn(
 )
 CloseHandle = _fn(_kernel32, "CloseHandle", BOOL, H)
 CreateMutexW = _fn(_kernel32, "CreateMutexW", H, ctypes.c_void_p, BOOL, wintypes.LPCWSTR)
+WaitForSingleObject = _fn(_kernel32, "WaitForSingleObject", DWORD, H, DWORD)
+ReleaseMutex = _fn(_kernel32, "ReleaseMutex", BOOL, H)
 GetModuleHandleW = _fn(_kernel32, "GetModuleHandleW", wintypes.HMODULE, wintypes.LPCWSTR)
 
 # dwmapi

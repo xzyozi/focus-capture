@@ -14,8 +14,9 @@ from focus_capture.storage import MAX_RULE_NAME, UNKNOWN_LABEL, sanitize, saniti
 
 TRIGGER_HOTKEY = "hotkey"
 TRIGGER_BUTTON = "button"
+TRIGGER_CLI = "cli"
 # 利用者が明示的に撮影する手段。「手動のみ」でも使え、最短間隔の制限をかけない。
-MANUAL_TRIGGERS = frozenset([TRIGGER_HOTKEY, TRIGGER_BUTTON])
+MANUAL_TRIGGERS = frozenset([TRIGGER_HOTKEY, TRIGGER_BUTTON, TRIGGER_CLI])
 TRIGGER_FOCUS = "focus"
 TRIGGER_ENTER = "enter"
 TRIGGER_CLICK = "click"
