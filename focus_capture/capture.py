@@ -227,6 +227,40 @@ class Win32WindowSystem:
     def is_minimized(self, hwnd: int) -> bool:
         return bool(self._w.IsIconic(hwnd))
 
+    def _is_cloaked(self, hwnd: int) -> bool:
+        """UWP の裏にいるウィンドウなど、見えないのに可視扱いのものを除く。"""
+        cloaked = self._ctypes.c_int(0)
+        try:
+            self._w.DwmGetWindowAttribute(
+                hwnd,
+                self._w.DWMWA_CLOAKED,
+                self._ctypes.byref(cloaked),
+                self._ctypes.sizeof(cloaked),
+            )
+        except OSError:
+            return False
+        return cloaked.value != 0
+
+    def list_windows(self) -> list[WindowInfo]:
+        """タイトルのある可視のトップレベルウィンドウを、前面に近い順に返す。自プロセスは除く。"""
+        w = self._w
+        found: list[int] = []
+
+        def collect(hwnd: int | None, _lparam: int) -> bool:
+            if hwnd and w.IsWindowVisible(hwnd) and not self._is_cloaked(int(hwnd)):
+                found.append(int(hwnd))
+            return True
+
+        callback = w.WNDENUMPROC(collect)
+        if not w.EnumWindows(callback, 0):
+            raise w.last_error()
+        windows: list[WindowInfo] = []
+        for hwnd in found:
+            info = self.get_window_info(hwnd)
+            if info is not None and info.title and info.pid != self.own_pid:
+                windows.append(info)
+        return windows
+
     def is_foreground(self, hwnd: int) -> bool:
         foreground = self._w.GetForegroundWindow()
         return bool(foreground) and self._root(int(foreground)) == hwnd

@@ -12,6 +12,7 @@ import time
 from collections.abc import Callable
 from dataclasses import dataclass, replace
 from datetime import date, datetime
+from pathlib import Path
 from typing import TypeAlias
 
 from focus_capture import pngwriter
@@ -27,6 +28,7 @@ from focus_capture.rules import (
     DELAYED_TRIGGERS,
     MANUAL_TRIGGERS,
     TRIGGER_BUTTON,
+    TRIGGER_CLI,
     Config,
     MatchResult,
     WindowInfo,
@@ -152,6 +154,17 @@ class _Pending:
 
 
 @dataclass(frozen=True)
+class CaptureResult:
+    """直前の撮影要求の結果。CLI（FC-DD-001 の F-015）が結果の JSON を作るために読む。"""
+
+    kind: str  # KIND_CAPTURE / KIND_SKIP / KIND_FAIL
+    note: str
+    rule_name: str
+    label: str
+    path: Path | None = None
+
+
+@dataclass(frozen=True)
 class _LastSaved:
     saved: SavedImage
     case_id: str
@@ -189,6 +202,7 @@ class CaptureWorker:
         self._last_saved: _LastSaved | None = None
         self._last_pixel_hash: str | None = None
         self._last_saved_at: float | None = None
+        self.last_result: CaptureResult | None = None
 
     # ループ ------------------------------------------------------------------
     def run(self) -> None:
@@ -293,8 +307,9 @@ class CaptureWorker:
     ) -> None:
         rule = match.rule
         warn = trigger in MANUAL_TRIGGERS
-        if trigger == TRIGGER_BUTTON and not self.ws.is_minimized(info.hwnd):
-            # ボタンを押すとバーが前面になるため、撮影の前に対象を前面へ戻す。
+        if trigger in (TRIGGER_BUTTON, TRIGGER_CLI) and not self.ws.is_minimized(info.hwnd):
+            # ボタンを押すとバーが前面になり、CLI は対象を前面にしないまま呼ばれる。
+            # どちらも撮影の前に対象を前面へ戻す。
             self.ws.activate(info.hwnd)
         try:
             image, note = take_picture(self.ws, info.hwnd, rule.capture)
@@ -326,6 +341,7 @@ class CaptureWorker:
             return
         self._last_pixel_hash = image.pixel_hash
         self._last_saved_at = self.clock()
+        self.last_result = CaptureResult(KIND_CAPTURE, note, rule.name, match.label, saved.path)
         self._last_saved = _LastSaved(
             saved,
             session.case_id,
@@ -374,6 +390,9 @@ class CaptureWorker:
         note: str,
         warn: bool = False,
     ) -> None:
+        self.last_result = CaptureResult(
+            KIND_SKIP, note, match.rule.name if match else "", match.label if match else ""
+        )
         record = LogRecord(
             when=self.now(),
             kind=KIND_SKIP,
@@ -397,6 +416,7 @@ class CaptureWorker:
         note: str,
         when: datetime | None = None,
     ) -> None:
+        self.last_result = CaptureResult(KIND_FAIL, note, match.rule.name, match.label)
         record = LogRecord(
             when=when or self.now(),
             kind=KIND_FAIL,

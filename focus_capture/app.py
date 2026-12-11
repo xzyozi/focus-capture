@@ -40,7 +40,7 @@ WORK_DIR_NAME = ".focus-capture"
 JOIN_TIMEOUT = 3.0
 
 
-def _set_dpi_awareness() -> str | None:
+def set_dpi_awareness() -> str | None:
     if w.SetProcessDpiAwarenessContext(w.DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2):
         return None
     return "高DPIの設定に失敗しました。画像の範囲がずれる場合があります"
@@ -67,7 +67,7 @@ def _parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
     return parser.parse_args(argv)
 
 
-def _resolve_config(path: Path | None) -> tuple[Path, str | None]:
+def resolve_config(path: Path | None) -> tuple[Path, str | None]:
     """設定ファイルのパスと、作業ディレクトリを作った場合の通知を返す。"""
     if path is not None:
         return path, None
@@ -80,7 +80,7 @@ def _resolve_config(path: Path | None) -> tuple[Path, str | None]:
 
 def main(argv: Sequence[str] | None = None) -> int:
     args = _parse_args(argv)
-    dpi_warning = _set_dpi_awareness()  # tkinter を初期化する前に行う
+    dpi_warning = set_dpi_awareness()  # tkinter を初期化する前に行う
 
     mutex = w.CreateMutexW(None, False, MUTEX_NAME)
     if not mutex:
@@ -92,7 +92,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 1
 
     try:
-        config_path, created_notice = _resolve_config(args.config)
+        config_path, created_notice = resolve_config(args.config)
         config = load_config(config_path)
     except ConfigError as error:
         _show_error(str(error))
