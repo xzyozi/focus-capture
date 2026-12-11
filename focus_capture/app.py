@@ -9,6 +9,7 @@ from __future__ import annotations
 import argparse
 import ctypes
 import queue
+import signal
 import sys
 import threading
 import time
@@ -16,7 +17,11 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from focus_capture import winapi as w
-from focus_capture.capture import (
+from focus_capture.capture import Win32WindowSystem
+from focus_capture.rules import ConfigError, load_config, prepare_work_dir
+from focus_capture.storage import MODES, Storage
+from focus_capture.watcher import Watcher
+from focus_capture.worker import (
     CaptureWorker,
     DeleteLastRequest,
     ModeChangedRequest,
@@ -27,11 +32,7 @@ from focus_capture.capture import (
     TriggerEvent,
     UiNotice,
     WatcherErrorRequest,
-    Win32WindowSystem,
 )
-from focus_capture.rules import ConfigError, load_config, prepare_work_dir
-from focus_capture.storage import MODES, Storage
-from focus_capture.watcher import Watcher
 
 MUTEX_NAME = "Local\\focus-capture"
 CONFIG_TEMPLATE = Path(__file__).with_name("config.toml")
@@ -82,8 +83,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     dpi_warning = set_dpi_awareness()  # tkinter を初期化する前に行う
 
     mutex = w.CreateMutexW(None, False, MUTEX_NAME)
-    if not mutex or ctypes.get_last_error() == w.ERROR_ALREADY_EXISTS:
+    if not mutex:
+        _show_error("ミューテックス作成に失敗しました")
+        return 1
+    if ctypes.get_last_error() == w.ERROR_ALREADY_EXISTS:
         _show_error("既に起動しています")
+        w.CloseHandle(mutex)
         return 1
 
     try:
@@ -92,6 +97,16 @@ def main(argv: Sequence[str] | None = None) -> int:
     except ConfigError as error:
         _show_error(str(error))
         return 1
+    finally:
+        w.CloseHandle(mutex)
+
+    # SIGINT/SIGTERM ハンドラでミューテックスを確実に解放
+    def _signal_handler(signum: int, frame: object) -> None:
+        w.CloseHandle(mutex)
+        sys.exit(0)
+
+    signal.signal(signal.SIGINT, _signal_handler)
+    signal.signal(signal.SIGTERM, _signal_handler)
 
     import tkinter as tk
 

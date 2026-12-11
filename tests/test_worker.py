@@ -12,10 +12,12 @@ import unittest
 from datetime import datetime, timedelta
 from pathlib import Path
 
-from focus_capture.capture import (
+from focus_capture.capture import Image, make_image
+from focus_capture.rules import WindowInfo, parse_config
+from focus_capture.storage import MODE_AUTO, MODE_MANUAL, MODE_STOP, Storage
+from focus_capture.worker import (
     CaptureWorker,
     DeleteLastRequest,
-    Image,
     ModeChangedRequest,
     ReportRequest,
     Request,
@@ -23,10 +25,7 @@ from focus_capture.capture import (
     TriggerEvent,
     UiNotice,
     WatcherErrorRequest,
-    make_image,
 )
-from focus_capture.rules import WindowInfo, parse_config
-from focus_capture.storage import MODE_AUTO, MODE_MANUAL, MODE_STOP, Storage
 
 CONFIG = """
 [settings]
