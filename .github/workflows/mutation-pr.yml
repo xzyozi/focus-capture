@@ -51,7 +51,7 @@ jobs:
       # PR 内の再 push でも最新キャッシュを保存できるよう github.sha をキーに含める
       - name: Restore and save mutmut cache
         if: steps.optin.outputs.enabled == 'true'
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: mutants/
           key: mutmut-pr-${{ github.ref_name }}-${{ hashFiles('uv.lock') }}-${{ github.sha }}
