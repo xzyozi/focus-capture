@@ -96,9 +96,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         config = load_config(config_path)
     except ConfigError as error:
         _show_error(str(error))
+        w.CloseHandle(mutex)  # 起動を中止するときだけ閉じる。起動後はバーの終了まで保持する
         return 1
-    finally:
-        w.CloseHandle(mutex)
 
     # SIGINT/SIGTERM ハンドラでミューテックスを確実に解放
     def _signal_handler(signum: int, frame: object) -> None:

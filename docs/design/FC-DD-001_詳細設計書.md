@@ -5,9 +5,9 @@ document_number: "FC-DD-001"
 document_role: "normative"
 ssot_scope: "module_behavior"
 status: "draft"
-version: "1.8"
+version: "1.9"
 created_at: "2026-12-01"
-updated_at: "2026-12-10"
+updated_at: "2026-12-15"
 author: "xzyozi"
 owner: "xzyozi"
 purpose: "撮影ツールの各コンポーネントの機能契約、DTO、モードと待ち時間の状態遷移、エラー処理、機能テスト要件を定め、段階1〜4の実装の基準とするため"
@@ -486,7 +486,7 @@ sequenceDiagram
 | TR-021 | F-015        | `windows` がウィンドウの一覧（hwnd、プロセス名、クラス名、タイトル、最小化）を返し、`--process` と `--title-regex` で絞り込める。不正な正規表現はエラーになる | 正常、異常 | 可（撮影を差し替える） | TC-029           |
 | TR-022 | F-015        | `capture` が対象を 1 つに決めて撮影し、`cli` トリガーで記録する。最小化・対象なし・複数一致・引数の誤りは画像を作らず、理由と終了コードを返す。JSON のキーは status によらず同じ | 正常、異常、境界 | 可（撮影を差し替える） | TC-030、TC-114   |
 | TR-023 | F-015        | `report` が指定した日付（省略時は当日）の HTML を固定の場所に出力し、件数を返す。ログがない日・不正な日付はエラーになる                | 正常、異常               |           可           | TC-031           |
-| TR-024 | F-015        | 引数エラーも JSON と終了コード 3 で返り、tkinter を読み込まない。GUI 版が起動中の `capture` は拒否され、CLI 同士は排他制御される    | 異常、状態               | 一部可（Windows のみ） | TC-032、TC-114   |
+| TR-024 | F-015        | 引数エラーも JSON と終了コード 3 で返り、tkinter を読み込まない。GUI 版が起動中の `capture` は拒否され、CLI 同士は排他制御される    | 異常、状態               | 一部可（Windows のみ） | TC-032、TC-033、TC-114 |
 
 ### 5.2 適用する品質ゲート
 
@@ -525,3 +525,4 @@ sequenceDiagram
 | Rev.1.6 | 2026-12-02 | xzyozi | Issue #19 に合わせ、手動撮影のフォールバック（`その他`）を F-003・F-005 と TR-020 に追記   |
 | Rev.1.7 | 2026-12-06 | xzyozi | Issue #24 に合わせ、F-005（撮影ワーカー）の担当コンポーネントを C-010 に更新               |
 | Rev.1.8 | 2026-12-10 | xzyozi | Issue #31 に合わせ、AI 向け CLI（F-015）、`cli` トリガー、ERR-013・ERR-014、TR-021〜TR-024 を追記 |
+| Rev.1.9 | 2026-12-15 | xzyozi | Issue #37 に合わせ、TR-024 の対応テストケースに TC-033（GUI 版のミューテックス）を追加          |
