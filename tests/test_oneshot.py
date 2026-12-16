@@ -38,8 +38,12 @@ CAPTURE_KEYS = {"status", "reason", "message", "path", "rule", "label", "note", 
 
 
 class FakeLister(FakeWindows):
+    def __init__(self) -> None:
+        super().__init__()
+        self.listed = [TERM, BOOK, OTHER]
+
     def list_windows(self) -> list[WindowInfo]:
-        return [self.windows[hwnd] for hwnd in (TERM, BOOK, OTHER) if hwnd in self.windows]
+        return [self.windows[hwnd] for hwnd in self.listed if hwnd in self.windows]
 
 
 class OneshotTestCase(unittest.TestCase):
@@ -209,6 +213,90 @@ class CaptureTest(OneshotTestCase):  # TC-030
             json.dumps(result)
 
 
+EDGE = 500
+EDGE_RULE = """
+[[target]]
+name = "Edge"
+process = "edge.exe"
+label_regex = '^(?P<label>.+?) - Edge'
+capture = "screen"
+"""
+
+
+class OptionsTestCase(OneshotTestCase):
+    """`screen` 方式のルール（Edge）を足した設定で、オプションを試す。"""
+
+    def setUp(self) -> None:
+        super().setUp()
+        text = CONFIG.replace('"/evidence"', f'"{self.root.as_posix()}"') + EDGE_RULE
+        self.config = parse_config(text)
+        self.ws.windows[EDGE] = WindowInfo(EDGE, 6, "edge.exe", "E", "Intranet - Edge")
+        self.ws.content[EDGE] = 3
+        self.ws.listed.append(EDGE)
+
+
+class NoActivateTest(OptionsTestCase):  # TC-034
+    def test_default_activates_screen_target(self) -> None:
+        self.ws.foreground = TERM
+        result = self.capture(hwnd=EDGE)
+        self.assertEqual(result["status"], "saved")
+        self.assertEqual(self.ws.activated, [EDGE])
+
+    def test_no_activate_skips_screen_target_that_is_not_foreground(self) -> None:
+        self.ws.foreground = TERM
+        result = self.capture(hwnd=EDGE, activate=False)
+        self.assertEqual((result["status"], result["reason"]), ("skipped", "not_foreground"))
+        self.assertEqual(exit_code(result), 1)
+        self.assertEqual((self.images(), self.ws.activated), ([], []))
+        self.assertEqual(self.rows()[0]["種別"], KIND_SKIP)
+
+    def test_no_activate_captures_screen_target_that_is_foreground(self) -> None:
+        self.ws.foreground = EDGE
+        result = self.capture(hwnd=EDGE, activate=False)
+        self.assertEqual(result["status"], "saved")
+        self.assertEqual(self.ws.activated, [])
+
+    def test_no_activate_captures_printwindow_target_without_taking_foreground(self) -> None:
+        self.ws.foreground = OWN
+        result = self.capture(hwnd=TERM, activate=False)
+        self.assertEqual(result["status"], "saved")
+        self.assertEqual(self.ws.activated, [])
+
+    def test_no_activate_still_skips_minimized(self) -> None:
+        self.ws.minimized.add(EDGE)
+        result = self.capture(hwnd=EDGE, activate=False)
+        self.assertEqual((result["status"], result["reason"]), ("skipped", "minimized"))
+
+
+class RedactTitleTest(OptionsTestCase):  # TC-035
+    def test_windows_titles_become_labels(self) -> None:
+        result = run_windows(self.ws, redact_rules=self.config.rules)
+        titles = {entry["hwnd"]: entry["title"] for entry in result["windows"]}
+        self.assertEqual(
+            titles, {TERM: "host01", BOOK: "unknown", OTHER: "unknown", EDGE: "Intranet"}
+        )
+        self.assertNotIn("host01 - Term", json.dumps(result, ensure_ascii=False))
+
+    def test_not_redacted_by_default(self) -> None:
+        result = run_windows(self.ws)
+        self.assertIn("host01 - Term", [entry["title"] for entry in result["windows"]])
+
+    def test_filter_uses_real_title(self) -> None:
+        result = run_windows(self.ws, title_regex="^host01 - Term$", redact_rules=self.config.rules)
+        self.assertEqual([(e["hwnd"], e["title"]) for e in result["windows"]], [(TERM, "host01")])
+
+    def test_ambiguous_candidates_are_redacted(self) -> None:
+        self.ws.windows[TERM2] = WindowInfo(TERM2, 5, "term.exe", "T", "host02 - Term")
+        self.ws.listed.append(TERM2)
+        result = self.capture(process="term.exe", redact_title=True)
+        self.assertEqual((result["status"], result["reason"]), ("error", "ambiguous"))
+        self.assertEqual([c["title"] for c in result["candidates"]], ["host01", "host02"])
+        plain = self.capture(process="term.exe")
+        self.assertEqual(
+            [c["title"] for c in plain["candidates"]], ["host01 - Term", "host02 - Term"]
+        )
+
+
 class ReportTest(OneshotTestCase):  # TC-031
     def test_report_after_capture(self) -> None:
         self.capture(hwnd=TERM)
@@ -264,6 +352,17 @@ class CliParseTest(unittest.TestCase):  # TC-032
         args = cli.build_parser().parse_args(["capture", "--case-id", "C", "--hwnd", "0x1A2B"])
         self.assertEqual(args.hwnd, 0x1A2B)
 
+    def test_activate_and_redact_options(self) -> None:  # TC-034、TC-035
+        parser = cli.build_parser()
+        base = ["capture", "--case-id", "C", "--hwnd", "1"]
+        default = parser.parse_args(base)
+        self.assertEqual((default.activate, default.redact_title), (True, False))
+        options = parser.parse_args([*base, "--no-activate", "--redact-title"])
+        self.assertEqual((options.activate, options.redact_title), (False, True))
+        windows = parser.parse_args(["windows", "--redact-title", "--config", "c.toml"])
+        self.assertEqual((windows.redact_title, str(windows.config)), (True, "c.toml"))
+        self.assertFalse(parser.parse_args(["windows"]).redact_title)
+
     def test_no_gui_modules_are_loaded(self) -> None:
         code = (
             "import sys, focus_capture.cli, focus_capture.oneshot; print('tkinter' in sys.modules)"
@@ -276,6 +375,26 @@ class CliParseTest(unittest.TestCase):  # TC-032
 
 @unittest.skipUnless(sys.platform == "win32", "Windows 専用")
 class WindowsOnlyTest(unittest.TestCase):  # TC-032
+    def test_real_windows_redacted_by_config_without_rules(self) -> None:  # TC-035
+        with tempfile.TemporaryDirectory() as tmp:
+            config = Path(tmp) / "config.toml"
+            config.write_text(
+                f'[settings]\nsave_root = "{Path(tmp).as_posix()}"\n', encoding="utf-8"
+            )
+            output = subprocess.run(
+                [sys.executable, "-m", "focus_capture.cli", "windows", "--redact-title"]
+                + ["--config", str(config)],
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                check=False,
+            )
+        self.assertEqual(output.returncode, 0, output.stderr)
+        result = json.loads(output.stdout)
+        self.assertEqual(result["status"], "ok")
+        self.assertTrue(result["windows"])
+        self.assertEqual({entry["title"] for entry in result["windows"]}, {"unknown"})
+
     def test_real_window_list(self) -> None:
         ws = cli.QuietWindowSystem()
         windows = ws.list_windows()

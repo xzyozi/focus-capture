@@ -5,9 +5,9 @@ document_number: "FC-TEST-001"
 document_role: "evidence"
 ssot_scope: "test_evidence"
 status: "draft"
-version: "1.9"
+version: "1.10"
 created_at: "2026-12-01"
-updated_at: "2026-12-15"
+updated_at: "2026-12-16"
 author: "xzyozi"
 owner: "xzyozi"
 purpose: "撮影ツールの単体テストと実機確認のケースを、FC-DD-001 の機能テスト要件に対応付けて計画し、段階ごとの結果と証跡を記録するため"
@@ -113,6 +113,8 @@ TDD を採用しなかったため記録しない（EX-004）。
 | TC-031   | CLI: レポート | 撮影後に `report` を呼ぶ。日付の省略、ログがない日、不正な日付、空の案件IDも試す | `CASE_YYYYMMDD_report.html` を出力し、パスと件数を返す。省略時は当日。ログがない日は `failed`（終了コード 2）、不正な日付・案件IDは `invalid_argument` | TR-023 | 期待どおり | Pass | RUN-008（`test_oneshot.py`） |
 | TC-032   | CLI: 引数エラーと排他制御 | 不正な引数で `main` を呼ぶ。tkinter の読み込みを確認する。Windows で、GUI 版のミューテックスがある状態と、ほかの CLI が撮影中の状態で `capture_lock` を取る | 引数エラーも JSON と終了コード 3。tkinter を読み込まない。GUI 版が起動中は `gui_running`、ほかの CLI が撮影中は待ってから `busy`。解放後は取れる | TR-024 | 期待どおり | Pass | RUN-008（`test_oneshot.py`。ロックは Windows のみ） |
 | TC-033   | GUI 版のミューテックス | Windows で、バーを起動して 3 秒待ち、名前付きミューテックスの有無を調べる | バーの起動中、ミューテックスが保持されている（設定の読み込み後に解放されない）。バーがすでに起動している環境では実施しない | TR-024、Issue #37 | 期待どおり | Pass | RUN-009（`test_app_mutex.py`。Windows のみ） |
+| TC-034   | CLI: 前面に戻さない撮影 | `screen` 方式のルール（Edge）と `printwindow` 方式のルールで、`--no-activate` の有無を変えて `capture` を呼ぶ。前面にある・ない、最小化も試す | 付けないと対象を前面に戻して撮る。付けると前面に戻さず、`printwindow` は撮れ、`screen` で前面にないときは `skipped`・`not_foreground`（終了コード 1、画像なし、CSV に撮影スキップ）、前面にあれば撮れる。最小化は付けても `minimized` でスキップ | TR-025、Issue #34 | 期待どおり | Pass | RUN-010（`test_oneshot.py`） |
+| TC-035   | CLI: タイトルの伏せ字 | `windows` と、複数一致の `capture` を、`--redact-title` の有無で呼ぶ。`--title-regex` での絞り込みも試す。実機では、ルールのない設定で `windows --redact-title` を実行する | 付けるとタイトルが識別名（一致しなければ `unknown`）になり、元のタイトルが出力に現れない。絞り込みは実際のタイトルに行われる。付けないと従来どおり。実機の一覧のタイトルがすべて `unknown` になる | TR-026、Issue #35 | 期待どおり | Pass | RUN-010（`test_oneshot.py`。実機の一覧は Windows のみ） |
 
 TC-015 の「Windows で使えない9文字」は、FC-DS-001 の 2.2.4 の 1. に挙げた文字を指す。
 
@@ -152,6 +154,8 @@ TC-015 の「Windows で使えない9文字」は、FC-DS-001 の 2.2.4 の 1. �
 | RUN-008 | 2026-12-10 | xzyozi、開発環境（Windows 11、Python 3.12） | QG-001〜QG-005、QG-007 | Issue #31 の変更後、104 件のテストがすべて成功（TC-029〜TC-032 を追加）。開発端末で `windows` が実際のウィンドウ一覧を返すこと、`run_capture` でメモ帳を `その他`・トリガー `cli` として保存できること（画像を目視確認）、GUI 版が起動中の `capture` が `gui_running`（終了コード 3）になることを確認した。GUI 版を終了した状態での CLI の通し実行は TC-114 で行う。Ruff・Mypy の指摘 0 件 | 実行時のコンソール出力 |
 
 | RUN-009 | 2026-12-15 | xzyozi、開発環境（Windows 11、Python 3.12） | QG-001〜QG-005、QG-007 | Issue #37 の変更後、105 件のテストがすべて成功（TC-033 を追加）。修正前は TC-033 が失敗し、修正後に成功することを確認した（赤→緑）。TC-114 を実機で実施し、全項目が合格した（GUI 版の終了中の撮影、2 件の同時撮影で連番 0001〜0003 が重ならないこと、GUI 版の起動中の `gui_running`、停止後の再撮影）。初回の TC-114 は、GUI 版の起動中もミューテックスが保持されない不具合（Issue #37）で、`gui_running` の項目が不合格だった。Ruff・Mypy の指摘 0 件 | 実行時のコンソール出力 |
+
+| RUN-010 | 2026-12-16 | xzyozi、開発環境（Windows 11、Python 3.12） | QG-001〜QG-005、QG-007 | Issue #34・#35 の変更後、115 件のテストが成功し、1 件はスキップ（TC-033 は、バーが起動中の端末では実施しない）。TC-034・TC-035 を追加した。実機で `windows --redact-title`（ルールのない設定）を実行し、すべてのタイトルが `unknown` になることを確認した。`--no-activate` の実機の撮影は、単体テストのみで、実機では未確認。Ruff・Mypy の指摘 0 件 | 実行時のコンソール出力 |
 
 - **総合判定**: 判定保留
 - **判定理由**: 単体テストはすべて合格した。段階1〜4の完了条件である実機確認（TC-101〜TC-113）は、Tera Term・Excel・Edge・Word を使う手動の確認のため、まだ実施していない。CLI の実機確認（TC-114）は RUN-009 で合格した。
@@ -200,3 +204,4 @@ TC-015 の「Windows で使えない9文字」は、FC-DS-001 の 2.2.4 の 1. �
 | Rev.1.7 | 2026-12-02 | xzyozi | 配布形態をソースのまま配ると決定し、対象外の記述を更新                                             |
 | Rev.1.8 | 2026-12-10 | xzyozi | Issue #31 に合わせ、TC-029〜TC-032、TC-114、RUN-008 を追加し、テスト対象を C-001〜C-012 に更新    |
 | Rev.1.9 | 2026-12-15 | xzyozi | Issue #37 に合わせ、TC-033 と RUN-009 を追加し、TC-114 の結果（合格）を記録                        |
+| Rev.1.10 | 2026-12-16 | xzyozi | Issue #34・#35 に合わせ、TC-034・TC-035 と RUN-010 を追加 |
