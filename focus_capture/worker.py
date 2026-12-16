@@ -62,6 +62,9 @@ class TriggerEvent:
     kind: str
     hwnd: int
     at: float
+    activate: bool = (
+        True  # False なら、`button`・`cli` でも対象を前面に戻さない（FC-DD-001 の F-015）
+    )
 
 
 @dataclass(frozen=True)
@@ -300,14 +303,23 @@ class CaptureWorker:
             if elapsed_ms < self.config.settings.min_interval_ms:
                 self._skip(session, event.kind, match, NOTE_MIN_INTERVAL)
                 return
-        self._capture(event.kind, info, match, session)
+        self._capture(event.kind, info, match, session, activate=event.activate)
 
     def _capture(
-        self, trigger: str, info: WindowInfo, match: MatchResult, session: Session
+        self,
+        trigger: str,
+        info: WindowInfo,
+        match: MatchResult,
+        session: Session,
+        activate: bool = True,
     ) -> None:
         rule = match.rule
         warn = trigger in MANUAL_TRIGGERS
-        if trigger in (TRIGGER_BUTTON, TRIGGER_CLI) and not self.ws.is_minimized(info.hwnd):
+        if (
+            activate
+            and trigger in (TRIGGER_BUTTON, TRIGGER_CLI)
+            and not self.ws.is_minimized(info.hwnd)
+        ):
             # ボタンを押すとバーが前面になり、CLI は対象を前面にしないまま呼ばれる。
             # どちらも撮影の前に対象を前面へ戻す。
             self.ws.activate(info.hwnd)

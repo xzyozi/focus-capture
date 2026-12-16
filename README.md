@@ -60,7 +60,8 @@ python -m focus_capture.cli report --case-id CASE001
 - JSON は、`status`（`ok`・`saved`・`skipped`・`failed`・`error`）、`reason`（理由の識別子）、`message`、`warnings` と、サブコマンドごとのキーを持ちます。キーは `status` が変わっても同じです。
 - 終了コードは、`0`=成功、`1`=スキップ（最小化、対象なしなど）、`2`=失敗（黒画像など）、`3`=引数・設定・排他制御のエラーです。
 - バーが起動中は `capture` を実行できません（`gui_running`）。書き込みを 1 つのプロセスに保つためです。CLI 同士は順番に実行されます。`windows` と `report` は、バーが起動中でも実行できます。
-- `windows` の出力にはウィンドウタイトルが含まれます。Tera Term などでは接続先のホスト名が含まれる場合があります。
+- `windows` の出力にはウィンドウタイトルが含まれます。Tera Term などでは接続先のホスト名が含まれる場合があります。`--redact-title` を付けると、タイトルを識別名（設定のルールで取り出した値。一致しなければ `unknown`）に置き換えます。`capture` の複数一致の候補にも使えます。`--title-regex` での絞り込みは、置き換える前の実際のタイトルに対して行います。`windows` は、`--redact-title` のときだけ設定ファイルを読みます（`--config`）。
+- `capture` は、撮影の前に対象を前面に戻します。`--no-activate` を付けると、前面に戻しません。`printwindow` 方式はそのまま撮れ、`screen` 方式で対象が前面にないときは、撮影せずに `not_foreground`（終了コード 1）で返します。
 
 ## 開発
 

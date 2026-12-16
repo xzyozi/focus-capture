@@ -18,8 +18,15 @@ from typing import Any, Protocol
 
 from focus_capture.capture import NOTE_BLANK, NOTE_MINIMIZED, NOTE_NOT_FOREGROUND, WindowSystem
 from focus_capture.report import ReportError, generate_report, select_items
-from focus_capture.rules import TRIGGER_CLI, Config, WindowInfo
-from focus_capture.storage import KIND_CAPTURE, KIND_FAIL, MODE_MANUAL, Storage, StorageError
+from focus_capture.rules import TRIGGER_CLI, Config, Rule, WindowInfo, match_rule
+from focus_capture.storage import (
+    KIND_CAPTURE,
+    KIND_FAIL,
+    MODE_MANUAL,
+    UNKNOWN_LABEL,
+    Storage,
+    StorageError,
+)
 from focus_capture.worker import (
     NOTE_DUPLICATE,
     NOTE_MIN_INTERVAL,
@@ -98,13 +105,23 @@ def exit_code(result: Result) -> int:
 # windows ---------------------------------------------------------------------
 
 
-def window_entry(ws: WindowSystem, info: WindowInfo) -> Result:
+def window_entry(
+    ws: WindowSystem, info: WindowInfo, redact_rules: tuple[Rule, ...] | None = None
+) -> Result:
+    """一覧の 1 件。`redact_rules` を渡すと、タイトルを識別名に置き換える（FC-DD-001 の F-015）。
+
+    ルールに一致すれば識別名（`label`）を、一致しなければ `unknown` を返す。
+    """
+    title = info.title
+    if redact_rules is not None:
+        match = match_rule(redact_rules, info)
+        title = match.label if match else UNKNOWN_LABEL
     return {
         "hwnd": info.hwnd,
         "pid": info.pid,
         "process": info.process_name,
         "class": info.class_name,
-        "title": info.title,
+        "title": title,
         "minimized": ws.is_minimized(info.hwnd),
     }
 
@@ -125,8 +142,12 @@ def find_windows(
 
 
 def run_windows(
-    ws: WindowLister, process: str | None = None, title_regex: str | None = None
+    ws: WindowLister,
+    process: str | None = None,
+    title_regex: str | None = None,
+    redact_rules: tuple[Rule, ...] | None = None,
 ) -> Result:
+    """ウィンドウを一覧する。絞り込み（`title_regex`）は、伏せ字にする前の実際のタイトルに行う。"""
     try:
         infos = find_windows(ws, process, title_regex)
     except re.error as error:
@@ -137,7 +158,11 @@ def run_windows(
         return make_result(
             "windows", STATUS_FAILED, "list_failed", f"一覧を取得できません: {type(error).__name__}"
         )
-    return make_result("windows", STATUS_OK, windows=[window_entry(ws, info) for info in infos])
+    return make_result(
+        "windows",
+        STATUS_OK,
+        windows=[window_entry(ws, info, redact_rules) for info in infos],
+    )
 
 
 # capture ---------------------------------------------------------------------
@@ -170,7 +195,11 @@ def check_capture_arguments(
 
 
 def _resolve_target(
-    ws: WindowLister, hwnd: int | None, process: str | None, title_regex: str | None
+    ws: WindowLister,
+    hwnd: int | None,
+    process: str | None,
+    title_regex: str | None,
+    redact_rules: tuple[Rule, ...] | None = None,
 ) -> WindowInfo | Result:
     """撮影対象を 1 つに決める。決められないときは結果（dict）を返す。"""
     if hwnd is not None:
@@ -191,7 +220,7 @@ def _resolve_target(
             STATUS_ERROR,
             REASON_AMBIGUOUS,
             f"{len(matches)} 件のウィンドウが一致しました。--hwnd で指定してください",
-            candidates=[window_entry(ws, info) for info in matches],
+            candidates=[window_entry(ws, info, redact_rules) for info in matches],
         )
     return matches[0]
 
@@ -205,14 +234,21 @@ def run_capture(
     hwnd: int | None = None,
     process: str | None = None,
     title_regex: str | None = None,
+    activate: bool = True,
+    redact_title: bool = False,
     now: Callable[[], datetime] = datetime.now,
 ) -> Result:
-    """指定したウィンドウを 1 枚撮影して保存する（`cli` トリガーの手動撮影）。"""
+    """指定したウィンドウを 1 枚撮影して保存する（`cli` トリガーの手動撮影）。
+
+    `activate` が偽なら、撮影前に対象を前面に戻さない（`screen` 方式で前面になければスキップ）。
+    `redact_title` が真なら、複数一致の候補のタイトルを識別名に置き換える。
+    """
     invalid = check_capture_arguments(case_id, hwnd, process, title_regex)
     if invalid is not None:
         return invalid
     storage = Storage(Path(config.settings.save_root))
-    target = _resolve_target(ws, hwnd, process, title_regex)
+    redact_rules = config.rules if redact_title else None
+    target = _resolve_target(ws, hwnd, process, title_regex, redact_rules)
     if not isinstance(target, WindowInfo):
         return target
     session = SessionState()
@@ -220,7 +256,7 @@ def run_capture(
     notices: list[UiNotice] = []
     worker = CaptureWorker(config, storage, session, queue.Queue(), notices.append, ws, now=now)
     try:
-        worker.handle(TriggerEvent(TRIGGER_CLI, target.hwnd, time.monotonic()))
+        worker.handle(TriggerEvent(TRIGGER_CLI, target.hwnd, time.monotonic(), activate))
     except Exception as error:  # 想定外の例外でも、結果は JSON で返す
         return make_result(
             "capture", STATUS_FAILED, "unexpected", f"想定外のエラー: {type(error).__name__}"

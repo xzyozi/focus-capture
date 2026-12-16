@@ -1,9 +1,9 @@
 """AI エージェント向けの CLI（FC-DD-001 の F-009）。
 
 起動方法:
-  python -m focus_capture.cli windows [--process 名] [--title-regex 式]
+  python -m focus_capture.cli windows [--process 名] [--title-regex 式] [--redact-title]
   python -m focus_capture.cli capture --case-id ID [--step 手順名] [--config 設定ファイル]
-      (--hwnd N | --process 名 [--title-regex 式])
+      (--hwnd N | --process 名 [--title-regex 式]) [--no-activate] [--redact-title]
   python -m focus_capture.cli report --case-id ID [--date YYYYMMDD] [--config 設定ファイル]
 
 標準出力に UTF-8 の JSON を 1 つ出す。終了コードは 0=成功、1=スキップ、2=失敗、
@@ -92,6 +92,14 @@ def build_parser() -> argparse.ArgumentParser:
     windows = sub.add_parser("windows", help="撮影できるウィンドウを一覧する")
     windows.add_argument("--process", help="プロセス名（大文字・小文字を区別しない）")
     windows.add_argument("--title-regex", help="タイトルに一致する正規表現")
+    windows.add_argument(
+        "--redact-title",
+        action="store_true",
+        help="タイトルを識別名（ルールに一致しなければ unknown）に置き換えて出力する",
+    )
+    windows.add_argument(
+        "--config", type=Path, default=None, help="設定ファイル（--redact-title 用）"
+    )
 
     capture = sub.add_parser("capture", help="ウィンドウを 1 枚撮影して保存する")
     capture.add_argument("--case-id", required=True, help="案件ID")
@@ -100,6 +108,17 @@ def build_parser() -> argparse.ArgumentParser:
     capture.add_argument("--hwnd", type=_hwnd, default=None, help="対象のウィンドウハンドル")
     capture.add_argument("--process", help="対象のプロセス名")
     capture.add_argument("--title-regex", help="対象のタイトルに一致する正規表現")
+    capture.add_argument(
+        "--no-activate",
+        dest="activate",
+        action="store_false",
+        help="撮影の前に対象を前面に戻さない（screen 方式で前面になければスキップ）",
+    )
+    capture.add_argument(
+        "--redact-title",
+        action="store_true",
+        help="複数一致の候補のタイトルを識別名に置き換える",
+    )
 
     report = sub.add_parser("report", help="HTML レポートを出力する")
     report.add_argument("--case-id", required=True, help="案件ID")
@@ -152,9 +171,9 @@ def _execute(args: argparse.Namespace) -> Result:
     dpi_warning = app.set_dpi_awareness()  # 画面の座標を物理ピクセルにそろえる
     warnings = [dpi_warning] if dpi_warning else []
     ws = QuietWindowSystem()
-    if command == "windows":
-        result = run_windows(ws, args.process, args.title_regex)
-    else:
+    config = None
+    if command != "windows" or args.redact_title:
+        # `windows` は、タイトルを伏せ字にするとき（ルールが要る）だけ設定を読む。
         try:
             config_path, created = app.resolve_config(args.config)
             config = load_config(config_path)
@@ -163,6 +182,11 @@ def _execute(args: argparse.Namespace) -> Result:
         if created:
             print(created, file=sys.stderr)
         warnings.extend(config.warnings)
+    if command == "windows":
+        redact_rules = config.rules if config is not None else None
+        result = run_windows(ws, args.process, args.title_regex, redact_rules)
+    else:
+        assert config is not None
         if command == "report":
             result = run_report(config, args.case_id, args.date)
         else:
@@ -181,6 +205,8 @@ def _execute(args: argparse.Namespace) -> Result:
                         hwnd=args.hwnd,
                         process=args.process,
                         title_regex=args.title_regex,
+                        activate=args.activate,
+                        redact_title=args.redact_title,
                     )
             except _LockError as error:
                 result = make_result(command, STATUS_ERROR, error.reason, error.message)
