@@ -22,6 +22,7 @@ from focus_capture.worker import (
     ReportRequest,
     Request,
     SessionState,
+    StopRequest,
     TriggerEvent,
     UiNotice,
     WatcherErrorRequest,
@@ -449,6 +450,38 @@ class OtherRequestTest(WorkerTestCase):
         self.set_mode(MODE_STOP)
         notes = [row["備考"] for row in self.rows("モード変更")]
         self.assertEqual(notes, ["停止→自動", "自動→停止"])
+
+    def test_process_due_exception_does_not_stop_worker_run(self) -> None:
+        self.set_mode(MODE_AUTO)
+        self.send("enter", TERM)
+        original = self.worker.process_due
+        calls = 0
+
+        def flaky() -> None:
+            nonlocal calls
+            calls += 1
+            if calls == 1:
+                raise RuntimeError("boom")
+            original()
+
+        self.worker.process_due = flaky  # type: ignore[method-assign]
+        self.requests = queue.Queue()
+        self.worker.requests = self.requests
+        self.requests.put(ModeChangedRequest(MODE_AUTO, MODE_AUTO))
+        self.requests.put(StopRequest())
+        self.worker.run()
+        self.assertTrue(
+            any(n.kind == "failed" and "RuntimeError" in n.message for n in self.notices)
+        )
+
+    def test_case_switch_does_not_skip_first_image_as_duplicate(self) -> None:
+        self.set_mode(MODE_MANUAL, case_id="CASE1")
+        self.send("hotkey", TERM)
+        self.assertEqual(len(self.images()), 1)
+        self.set_mode(MODE_MANUAL, case_id="CASE2")
+        self.send("hotkey", TERM)
+        self.assertEqual(len(self.images()), 2)
+        self.assertEqual(self.rows("撮影スキップ"), [])
 
 
 if __name__ == "__main__":

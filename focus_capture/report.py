@@ -121,7 +121,7 @@ def generate_report(storage: Storage, case_id: str, day: date, generated_at: dat
     text = render_report(case_id, day, generated_at, items, widths)
     path = storage.report_path(case_id, day)
     try:
-        atomic_write(path, text.encode("utf-8"))
+        atomic_write(path, text.encode("utf-8"), unique_tmp=True)
     except OSError as error:
         raise ReportError(f"HTML を書き込めません: {type(error).__name__}") from error
     return path

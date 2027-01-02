@@ -7,6 +7,7 @@ import hashlib
 import io
 import os
 import re
+import threading
 from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import date, datetime
@@ -92,9 +93,10 @@ def sha256_hex(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
-def atomic_write(path: Path, data: bytes) -> None:
+def atomic_write(path: Path, data: bytes, *, unique_tmp: bool = False) -> None:
     """一時ファイルに書いてから置き換える（FC-DS-001 の 3.1）。"""
-    tmp = path.with_name(path.name + _TEMP_SUFFIX)
+    suffix = f".{os.getpid()}.{threading.get_ident()}{_TEMP_SUFFIX}" if unique_tmp else _TEMP_SUFFIX
+    tmp = path.with_name(path.name + suffix)
     try:
         with open(tmp, "wb") as stream:
             stream.write(data)
@@ -180,14 +182,21 @@ def append_log_file(path: Path, record: LogRecord) -> None:
 
 def read_log_file(path: Path) -> list[dict[str, str]]:
     """CSV を読む。列の数がヘッダー行と違う行は読み飛ばす。"""
-    with open(path, encoding="utf-8", newline="") as stream:
-        reader = csv.DictReader(stream)
-        rows: list[dict[str, str]] = []
-        for row in reader:
-            if None in row or any(value is None for value in row.values()):
-                continue
-            rows.append({key: value for key, value in row.items() if key is not None})
-        return rows
+    try:
+        with open(path, encoding="utf-8", newline="") as stream:
+            reader = csv.DictReader(stream)
+            if reader.fieldnames is None:
+                return []
+            if not set(LOG_COLUMNS).issubset(reader.fieldnames):
+                raise StorageError("CSV のヘッダーが正しくありません")
+            rows: list[dict[str, str]] = []
+            for row in reader:
+                if None in row or any(value is None for value in row.values()):
+                    continue
+                rows.append({key: value for key, value in row.items() if key is not None})
+            return rows
+    except UnicodeDecodeError as error:
+        raise StorageError("CSV の文字コードが正しくありません") from error
 
 
 def _seq_of(name: str) -> int | None:

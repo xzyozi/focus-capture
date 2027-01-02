@@ -466,5 +466,41 @@ class WindowsOnlyTest(unittest.TestCase):  # TC-032
             pass
 
 
+class ErrorHandlingRegressionTest(unittest.TestCase):
+    def test_run_capture_handles_list_windows_os_error(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            config = parse_config(
+                f'[settings]\nsave_root = "{Path(tmp).as_posix()}"\n'
+                '[[target]]\nname = "Term"\nprocess = "ttermpro.exe"\n'
+            )
+
+            class FailingWS(FakeLister):
+                def list_windows(self) -> list[WindowInfo]:
+                    raise OSError("EnumWindows failed")
+
+            result = run_capture(FailingWS(), config, "CASE", process="ttermpro.exe")
+            self.assertEqual(result["status"], "failed")
+            self.assertEqual(result["reason"], "unexpected")
+
+    def test_run_report_handles_corrupted_csv(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            config = parse_config(
+                f'[settings]\nsave_root = "{root.as_posix()}"\n'
+                '[[target]]\nname = "Term"\nprocess = "ttermpro.exe"\n'
+            )
+            log_path = root / "CASE" / "20261201" / "CASE_20261201_log.csv"
+            log_path.parent.mkdir(parents=True)
+            log_path.write_text("bad,header\n1,2\n", encoding="utf-8")
+            result = run_report(config, "CASE", "20261201")
+            self.assertEqual(result["status"], "failed")
+            self.assertEqual(result["reason"], "report_failed")
+
+            log_path.write_bytes(b"\xff\xfe\x00invalid")
+            result = run_report(config, "CASE", "20261201")
+            self.assertEqual(result["status"], "failed")
+            self.assertEqual(result["reason"], "report_failed")
+
+
 if __name__ == "__main__":
     unittest.main()

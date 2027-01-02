@@ -248,7 +248,12 @@ def run_capture(
         return invalid
     storage = Storage(Path(config.settings.save_root))
     redact_rules = config.rules if redact_title else None
-    target = _resolve_target(ws, hwnd, process, title_regex, redact_rules)
+    try:
+        target = _resolve_target(ws, hwnd, process, title_regex, redact_rules)
+    except Exception as error:  # 想定外の例外でも、結果は JSON で返す
+        return make_result(
+            "capture", STATUS_FAILED, "unexpected", f"想定外のエラー: {type(error).__name__}"
+        )
     if not isinstance(target, WindowInfo):
         return target
     session = SessionState()

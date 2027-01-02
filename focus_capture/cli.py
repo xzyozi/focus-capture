@@ -149,7 +149,9 @@ def capture_lock(timeout_ms: int = LOCK_TIMEOUT_MS) -> Iterator[None]:
             raise _LockError(REASON_BUSY, "ほかの撮影が終わるのを待ちましたが、終わりませんでした")
         try:
             gui_mutex = w.CreateMutexW(None, False, MUTEX_NAME)
-            if not gui_mutex or ctypes.get_last_error() == w.ERROR_ALREADY_EXISTS:
+            if not gui_mutex:
+                raise _LockError(REASON_BUSY, "排他制御を用意できません")
+            if ctypes.get_last_error() == w.ERROR_ALREADY_EXISTS:
                 raise _LockError(
                     REASON_GUI_RUNNING, "GUI 版が起動中です。GUI 版を終了してから撮影してください"
                 )
@@ -166,6 +168,27 @@ def _execute(args: argparse.Namespace) -> Result:
     command: str = args.command
     if sys.platform != "win32":
         return make_result(command, STATUS_ERROR, "unsupported_platform", "Windows 専用です")
+    if command == "capture":
+        invalid = check_capture_arguments(args.case_id, args.hwnd, args.process, args.title_regex)
+        if invalid is not None:
+            return invalid
+    elif command == "report":
+        from datetime import datetime
+
+        from focus_capture.storage import MAX_CASE_ID, sanitize
+
+        if not sanitize(args.case_id, MAX_CASE_ID):
+            return make_result(command, STATUS_ERROR, REASON_INVALID_ARGUMENT, "案件IDが空です")
+        if args.date is not None:
+            try:
+                datetime.strptime(args.date, "%Y%m%d")
+            except ValueError:
+                return make_result(
+                    command,
+                    STATUS_ERROR,
+                    REASON_INVALID_ARGUMENT,
+                    "--date は YYYYMMDD で指定してください",
+                )
     from focus_capture import app
 
     dpi_warning = app.set_dpi_awareness()  # 画面の座標を物理ピクセルにそろえる
@@ -190,11 +213,6 @@ def _execute(args: argparse.Namespace) -> Result:
         if command == "report":
             result = run_report(config, args.case_id, args.date)
         else:
-            invalid = check_capture_arguments(
-                args.case_id, args.hwnd, args.process, args.title_regex
-            )
-            if invalid is not None:
-                return invalid
             try:
                 with capture_lock():
                     result = run_capture(
@@ -229,6 +247,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         result = _execute(args)
     except _ArgumentError as error:
         result = make_result(command, STATUS_ERROR, REASON_INVALID_ARGUMENT, str(error))
+    except Exception as error:  # 想定外の例外でも JSON で返す
+        result = make_result(
+            command, STATUS_ERROR, "unexpected", f"想定外のエラー: {type(error).__name__}"
+        )
     print(json.dumps(result, ensure_ascii=False))
     return exit_code(result)
 

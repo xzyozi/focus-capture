@@ -13,8 +13,9 @@ import signal
 import sys
 import threading
 import time
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from pathlib import Path
+from typing import Any
 
 from focus_capture import winapi as w
 from focus_capture.capture import Win32WindowSystem
@@ -91,97 +92,141 @@ def main(argv: Sequence[str] | None = None) -> int:
         w.CloseHandle(mutex)
         return 1
 
-    try:
-        config_path, created_notice = resolve_config(args.config)
-        config = load_config(config_path)
-    except ConfigError as error:
-        _show_error(str(error))
-        w.CloseHandle(mutex)  # 起動を中止するときだけ閉じる。起動後はバーの終了まで保持する
-        return 1
+    mutex_closed = False
 
-    # SIGINT/SIGTERM ハンドラでミューテックスを確実に解放
+    def close_mutex() -> None:
+        nonlocal mutex_closed
+        if not mutex_closed:
+            mutex_closed = True
+            w.CloseHandle(mutex)
+
+    watcher: Watcher | None = None
+    worker_thread: threading.Thread | None = None
+    requests: queue.Queue[Request] = queue.Queue()
+    stop_requested = False
+    closing = False
+    root_ref: list[object] = []
+    on_close_ref: list[Callable[[], None]] = []
+
     def _signal_handler(signum: int, frame: object) -> None:
-        w.CloseHandle(mutex)
-        sys.exit(0)
+        nonlocal stop_requested
+        stop_requested = True
+        if root_ref and on_close_ref:
+            try:
+                root_obj: Any = root_ref[0]
+                root_obj.after(0, on_close_ref[0])
+            except Exception:
+                pass
 
     signal.signal(signal.SIGINT, _signal_handler)
     signal.signal(signal.SIGTERM, _signal_handler)
 
-    import tkinter as tk
-
-    from focus_capture.ui import Bar, BarActions
-
-    storage = Storage(Path(config.settings.save_root))
-    session = SessionState()
-    requests: queue.Queue[Request] = queue.Queue()
-    notices: queue.Queue[UiNotice] = queue.Queue()
-    root = tk.Tk()
-
-    def notify(notice: UiNotice) -> None:
-        notices.put(notice)
-        try:
-            root.event_generate("<<WorkerNotice>>", when="tail")
-        except (RuntimeError, tk.TclError):
-            pass  # バーの終了中は通知をキューに残す
-
-    def drain() -> list[UiNotice]:
-        items: list[UiNotice] = []
-        while True:
-            try:
-                items.append(notices.get_nowait())
-            except queue.Empty:
-                return items
-
-    watcher = Watcher(
-        config.settings.hotkey.modifiers,
-        config.settings.hotkey.vk,
-        config.triggers_in_use,
-        emit=lambda kind, hwnd, at: requests.put(TriggerEvent(kind, hwnd, at)),
-        on_error=lambda note: requests.put(WatcherErrorRequest(note)),
-    )
-
-    def change_mode(old_mode: str, new_mode: str, case_id: str, step_name: str) -> None:
-        session.update(mode=new_mode, case_id=case_id, step_name=step_name)
-        watcher.set_mode(MODES.index(new_mode))
-        requests.put(ModeChangedRequest(old_mode, new_mode))
-
-    actions = BarActions(
-        change_mode=change_mode,
-        change_step=lambda step: session.update(step_name=step),
-        capture=watcher.request_button,
-        delete_last=lambda: requests.put(DeleteLastRequest()),
-        request_report=lambda case_id, day: requests.put(ReportRequest(case_id, day)),
-        drain_notices=drain,
-    )
-    bar = Bar(root, storage, actions)
-    root.update_idletasks()
     try:
-        frame = int(root.wm_frame(), 16)
-        w.SetWindowDisplayAffinity(frame, w.WDA_EXCLUDEFROMCAPTURE)
-    except (ValueError, OSError):
-        pass
+        try:
+            config_path, created_notice = resolve_config(args.config)
+            config = load_config(config_path)
+        except ConfigError as error:
+            _show_error(str(error))
+            return 1
 
-    worker = CaptureWorker(config, storage, session, requests, notify, Win32WindowSystem())
-    worker_thread = threading.Thread(target=worker.run, name="capture-worker", daemon=False)
-    worker_thread.start()
-    watcher.start()
+        if stop_requested:
+            return 0
 
-    messages = [m for m in (created_notice, dpi_warning, *config.warnings) if m]
-    bar.show_status("\n".join(messages) if messages else "停止中です。案件IDを入力してください")
+        import tkinter as tk
 
-    def on_close() -> None:
-        watcher.stop(JOIN_TIMEOUT)
-        requests.put(StopRequest())
-        deadline = time.monotonic() + JOIN_TIMEOUT
-        while worker_thread.is_alive() and time.monotonic() < deadline:
-            root.update()  # ワーカーからの通知を処理しながら待つ
-            worker_thread.join(0.05)
-        root.destroy()
+        from focus_capture.ui import Bar, BarActions
 
-    root.protocol("WM_DELETE_WINDOW", on_close)
-    root.mainloop()
-    w.CloseHandle(mutex)
-    return 0
+        storage = Storage(Path(config.settings.save_root))
+        session = SessionState()
+        notices: queue.Queue[UiNotice] = queue.Queue()
+        root = tk.Tk()
+        root_ref.append(root)
+
+        def notify(notice: UiNotice) -> None:
+            notices.put(notice)
+            try:
+                root.event_generate("<<WorkerNotice>>", when="tail")
+            except (RuntimeError, tk.TclError):
+                pass  # バーの終了中は通知をキューに残す
+
+        def drain() -> list[UiNotice]:
+            items: list[UiNotice] = []
+            while True:
+                try:
+                    items.append(notices.get_nowait())
+                except queue.Empty:
+                    return items
+
+        watcher = Watcher(
+            config.settings.hotkey.modifiers,
+            config.settings.hotkey.vk,
+            config.triggers_in_use,
+            emit=lambda kind, hwnd, at: requests.put(TriggerEvent(kind, hwnd, at)),
+            on_error=lambda note: requests.put(WatcherErrorRequest(note)),
+        )
+
+        def change_mode(old_mode: str, new_mode: str, case_id: str, step_name: str) -> None:
+            session.update(mode=new_mode, case_id=case_id, step_name=step_name)
+            assert watcher is not None
+            watcher.set_mode(MODES.index(new_mode))
+            requests.put(ModeChangedRequest(old_mode, new_mode))
+
+        actions = BarActions(
+            change_mode=change_mode,
+            change_step=lambda step: session.update(step_name=step),
+            capture=watcher.request_button,
+            delete_last=lambda: requests.put(DeleteLastRequest()),
+            request_report=lambda case_id, day: requests.put(ReportRequest(case_id, day)),
+            drain_notices=drain,
+        )
+        bar = Bar(root, storage, actions)
+        root.update_idletasks()
+        try:
+            frame = int(root.wm_frame(), 16)
+            w.SetWindowDisplayAffinity(frame, w.WDA_EXCLUDEFROMCAPTURE)
+        except (ValueError, OSError):
+            pass
+
+        worker = CaptureWorker(config, storage, session, requests, notify, Win32WindowSystem())
+        worker_thread = threading.Thread(target=worker.run, name="capture-worker", daemon=False)
+        worker_thread.start()
+        watcher.start()
+
+        messages = [m for m in (created_notice, dpi_warning, *config.warnings) if m]
+        bar.show_status("\n".join(messages) if messages else "停止中です。案件IDを入力してください")
+
+        def on_close() -> None:
+            nonlocal closing
+            if closing:
+                return
+            closing = True
+            if watcher is not None:
+                watcher.stop(JOIN_TIMEOUT)
+            requests.put(StopRequest())
+            deadline = time.monotonic() + JOIN_TIMEOUT
+            while (
+                worker_thread is not None
+                and worker_thread.is_alive()
+                and time.monotonic() < deadline
+            ):
+                root.update()  # ワーカーからの通知を処理しながら待つ
+                worker_thread.join(0.05)
+            root.destroy()
+
+        on_close_ref.append(on_close)
+        root.protocol("WM_DELETE_WINDOW", on_close)
+        if stop_requested:
+            on_close()
+            return 0
+        root.mainloop()
+        return 0
+    finally:
+        if watcher is not None:
+            watcher.stop(JOIN_TIMEOUT)
+        if worker_thread is not None and worker_thread.is_alive():
+            requests.put(StopRequest())
+            worker_thread.join(JOIN_TIMEOUT)
+        close_mutex()
 
 
 if __name__ == "__main__":
