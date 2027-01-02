@@ -186,7 +186,7 @@ def _optional_str(raw: dict[str, Any], key: str) -> str | None:
     return value
 
 
-def _parse_rule(raw: object, used_names: set[str]) -> Rule:
+def _parse_rule(raw: object) -> Rule:
     if not isinstance(raw, dict):
         raise _RuleError("[[target]] の形式が正しくありません")
     unknown = sorted(set(raw) - _TARGET_KEYS)
@@ -195,8 +195,6 @@ def _parse_rule(raw: object, used_names: set[str]) -> Rule:
     name = raw.get("name")
     if not isinstance(name, str) or not sanitize(name, MAX_RULE_NAME):
         raise _RuleError("name を指定してください")
-    if name.casefold() in used_names:
-        raise _RuleError(f"name が重複しています: {name}")
     process = _optional_str(raw, "process")
     class_name = _optional_str(raw, "class")
     pattern = _optional_str(raw, "label_regex")
@@ -215,7 +213,7 @@ def _parse_rule(raw: object, used_names: set[str]) -> Rule:
     if unknown_triggers:
         raise _RuleError(f"未知のトリガーがあります: {', '.join(unknown_triggers)}")
     capture = raw.get("capture", CAPTURE_AUTO)
-    if capture not in CAPTURE_METHODS:
+    if not isinstance(capture, str) or capture not in CAPTURE_METHODS:
         raise _RuleError(f"capture が正しくありません: {capture}")
     delay = raw.get("delay_ms", 0)
     if not _is_int(delay) or not 0 <= delay <= MAX_DELAY_MS:
@@ -226,7 +224,7 @@ def _parse_rule(raw: object, used_names: set[str]) -> Rule:
         class_name=class_name,
         label_regex=regex,
         triggers=frozenset(triggers_raw) - MANUAL_TRIGGERS,
-        capture=str(capture),
+        capture=capture,
         delay_ms=delay,
     )
 
@@ -251,14 +249,20 @@ def parse_config(text: str, base_dir: Path | None = None) -> Config:
     rules: list[Rule] = []
     warnings: list[str] = []
     used_names: set[str] = set()
+    used_folders: set[str] = set()
     for index, raw in enumerate(targets, start=1):
         try:
-            rule = _parse_rule(raw, used_names)
+            rule = _parse_rule(raw)
+            name = rule.name.casefold()
+            folder = sanitize(rule.name, MAX_RULE_NAME).casefold()
+            if name in used_names or folder in used_folders:
+                raise _RuleError(f"name が重複しています: {rule.name}")
         except _RuleError as error:
             label = raw.get("name", "") if isinstance(raw, dict) else ""
             warnings.append(f"ルール {index}（{label}）を無効にしました: {error}")
             continue
-        used_names.add(rule.name.casefold())
+        used_names.add(name)
+        used_folders.add(folder)
         rules.append(rule)
     return Config(settings, tuple(rules), tuple(warnings))
 
@@ -266,6 +270,8 @@ def parse_config(text: str, base_dir: Path | None = None) -> Config:
 def load_config(path: Path) -> Config:
     try:
         text = path.read_text(encoding="utf-8")
+    except UnicodeDecodeError as error:
+        raise ConfigError("設定ファイルは BOM なしの UTF-8 で保存してください") from error
     except OSError as error:
         raise ConfigError(f"設定ファイルを読めません: {path.name}") from error
     if text.startswith("\ufeff"):

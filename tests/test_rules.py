@@ -103,6 +103,13 @@ class ParseConfigTest(unittest.TestCase):
             with self.subTest(text=text), self.assertRaises(ConfigError):
                 parse_config(text)
 
+    def test_non_utf8_config(self) -> None:  # TC-002
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "config.toml"
+            path.write_bytes(b"[settings]\n# \xff\n")
+            with self.assertRaisesRegex(ConfigError, "UTF-8"):
+                load_config(path)
+
     def test_rule_errors_disable_only_that_rule(self) -> None:  # TC-003
         bad_rules = [
             'name = "Bad"\nlabel_regex = "("\n',
@@ -110,6 +117,8 @@ class ParseConfigTest(unittest.TestCase):
             'name = "Bad"\n',
             'name = "Bad"\nprocess = "a.exe"\ncolor = "red"\n',
             'name = "Bad"\nprocess = "a.exe"\ncapture = "camera"\n',
+            'name = "Bad"\nprocess = "a.exe"\ncapture = []\n',
+            'name = "Bad"\nprocess = "a.exe"\ncapture = {}\n',
             'name = "Bad"\nprocess = "a.exe"\ndelay_ms = 60001\n',
             'name = "good"\nprocess = "b.exe"\n',
             'name = "..."\nprocess = "a.exe"\n',
@@ -122,6 +131,24 @@ class ParseConfigTest(unittest.TestCase):
                 config = parse_config(text)
                 self.assertEqual([rule.name for rule in config.rules], ["Good"])
                 self.assertEqual(len(config.warnings), 1)
+
+    def test_duplicate_rule_or_folder_names(self) -> None:  # TC-003
+        cases = [
+            ("App:A", "app/a"),
+            ("a" * 32 + "1", "a" * 32 + "2"),
+            ("a" * 31 + "ß", "a" * 31 + "ss"),  # 切り詰める前の名前だけが一致する
+        ]
+        for first, second in cases:
+            text = (
+                SETTINGS
+                + f'[[target]]\nname = "{first}"\nprocess = "a.exe"\n'
+                + f'[[target]]\nname = "{second}"\nprocess = "b.exe"\n'
+            )
+            with self.subTest(second=second):
+                config = parse_config(text)
+                self.assertEqual([rule.name for rule in config.rules], [first])
+                self.assertEqual(len(config.warnings), 1)
+                self.assertIn("重複", config.warnings[0])
 
     def test_hotkey(self) -> None:
         hotkey = parse_hotkey("ctrl+alt+s")
