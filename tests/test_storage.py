@@ -79,12 +79,39 @@ class StorageTest(unittest.TestCase):
         with self.assertRaises(StorageError):
             self.storage.image_path("   ", WHEN, "rule", "label", "", 1)
 
+    def _storage_with_label_space(self, length: int) -> Storage:
+        # 一時フォルダの長さに依存せず、書き込みはせずにパスだけを検証する。
+        root = Path(self.root.anchor)
+        tmp = root / "d" / "CASE" / "20261201" / "CONx" / ("l" * length) / "0001_093015.png.tmp"
+        return Storage(root / ("d" * (1 + 259 - len(str(tmp)))))
+
     def test_long_path_shortens_label(self) -> None:  # TC-015
-        long_root = Path(self._tmp.name) / ("d" * 60)
-        storage = Storage(long_root)
-        path = storage.image_path("c" * 32, WHEN, "r" * 32, "l" * 64, "s" * 40, 1)
-        self.assertLessEqual(len(str(path.absolute())), 259)
-        self.assertGreaterEqual(len(path.parent.name), 8)
+        storage = self._storage_with_label_space(8)
+        for label in ("abcdefgh", "abcdefghi", "abcdefgh" + "x" * 56):
+            with self.subTest(label=label):
+                path = storage.image_path("CASE", WHEN, "CONx", label, "", 1)
+                self.assertEqual(len(str(path.absolute()) + ".tmp"), 259)
+                self.assertEqual(
+                    storage.relative(path), "CASE/20261201/CONx/abcdefgh/0001_093015.png"
+                )
+
+    def test_long_path_trims_trailing_dots_and_spaces(self) -> None:
+        storage = self._storage_with_label_space(10)
+        path = storage.image_path("CASE", WHEN, "CONx", "abcdefgh. xyz", "", 1)
+        self.assertEqual(path.parent.name, "abcdefgh")
+
+    def test_long_path_rejects_an_invalid_or_too_short_label(self) -> None:
+        storage = self._storage_with_label_space(8)
+        for label in ("........b", "............b", "abcdefg. x", "CON     x"):
+            with self.subTest(label=label), self.assertRaises(StorageError):
+                storage.image_path("CASE", WHEN, "CONx", label, "", 1)
+
+    def test_long_path_never_shortens_the_rule_or_case(self) -> None:
+        for length in (7, 3):
+            with self.subTest(length=length), self.assertRaises(StorageError):
+                self._storage_with_label_space(length).image_path(
+                    "CASE", WHEN, "CONx", "abcdefgh", "", 1
+                )
 
     def test_seq(self) -> None:  # TC-017
         first = self.storage.save_image("case", WHEN, "rule", "label", "", b"png1")
