@@ -111,8 +111,10 @@ def render_report(
     return "\n".join(lines)
 
 
-def generate_report(storage: Storage, case_id: str, day: date, generated_at: datetime) -> Path:
-    """指定した案件ID・日付の CSV から HTML を作り、そのパスを返す。"""
+def export_report(
+    storage: Storage, case_id: str, day: date, generated_at: datetime
+) -> tuple[Path, int]:
+    """指定した案件ID・日付の CSV から HTML を作り、そのパスと件数を返す。"""
     log_path = storage.log_path(case_id, day)
     if not log_path.exists():
         raise ReportError(f"{day:%Y-%m-%d} のログがありません")
@@ -124,4 +126,10 @@ def generate_report(storage: Storage, case_id: str, day: date, generated_at: dat
         atomic_write(path, text.encode("utf-8"), unique_tmp=True)
     except OSError as error:
         raise ReportError(f"HTML を書き込めません: {type(error).__name__}") from error
+    return path, len(items)
+
+
+def generate_report(storage: Storage, case_id: str, day: date, generated_at: datetime) -> Path:
+    """指定した案件ID・日付の CSV から HTML を作り、そのパスを返す。"""
+    path, _count = export_report(storage, case_id, day, generated_at)
     return path

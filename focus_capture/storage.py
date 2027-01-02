@@ -187,6 +187,8 @@ def read_log_file(path: Path) -> list[dict[str, str]]:
             reader = csv.DictReader(stream)
             if reader.fieldnames is None:
                 return []
+            if reader.fieldnames and reader.fieldnames[0].startswith("\ufeff"):
+                raise StorageError("CSV は BOM なしの UTF-8 で保存してください")
             if not set(LOG_COLUMNS).issubset(reader.fieldnames):
                 raise StorageError("CSV のヘッダーが正しくありません")
             rows: list[dict[str, str]] = []

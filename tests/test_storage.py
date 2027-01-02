@@ -190,6 +190,13 @@ class LogTest(unittest.TestCase):
         rows = read_log_file(self.path)
         self.assertEqual([row["備考"] for row in rows], ["a", "b"])
 
+    def test_bom_csv_rejected_with_clear_message(self) -> None:
+        header = ",".join(LOG_COLUMNS) + "\n"
+        self.path.write_bytes(b"\xef\xbb\xbf" + header.encode("utf-8"))
+        with self.assertRaises(StorageError) as context:
+            read_log_file(self.path)
+        self.assertIn("BOM", str(context.exception))
+
 
 if __name__ == "__main__":
     unittest.main()

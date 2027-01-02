@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import Any, Protocol
 
 from focus_capture.capture import NOTE_BLANK, NOTE_MINIMIZED, NOTE_NOT_FOREGROUND, WindowSystem
-from focus_capture.report import ReportError, generate_report, select_items
+from focus_capture.report import ReportError, export_report
 from focus_capture.rules import TRIGGER_CLI, Config, Rule, WindowInfo, match_rule
 from focus_capture.storage import (
     KIND_CAPTURE,
@@ -320,8 +320,7 @@ def run_report(
                 "--date は YYYYMMDD で指定してください",
             )
     try:
-        path = generate_report(storage, case_id, day, moment)
-        items = len(select_items(storage.read_log(case_id, day)))
+        path, items = export_report(storage, case_id, day, moment)
     except ReportError as error:
         return make_result("report", STATUS_FAILED, "report_failed", str(error))
     except (StorageError, OSError) as error:
