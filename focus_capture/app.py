@@ -13,9 +13,8 @@ import signal
 import sys
 import threading
 import time
-from collections.abc import Callable, Sequence
+from collections.abc import Sequence
 from pathlib import Path
-from typing import Any
 
 from focus_capture import winapi as w
 from focus_capture.capture import Win32WindowSystem
@@ -39,6 +38,7 @@ MUTEX_NAME = "Local\\focus-capture"
 CONFIG_TEMPLATE = Path(__file__).with_name("config.toml")
 WORK_DIR_NAME = ".focus-capture"
 JOIN_TIMEOUT = 3.0
+SIGNAL_POLL_MS = 100
 
 
 def set_dpi_awareness() -> str | None:
@@ -105,18 +105,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     requests: queue.Queue[Request] = queue.Queue()
     stop_requested = False
     closing = False
-    root_ref: list[object] = []
-    on_close_ref: list[Callable[[], None]] = []
 
     def _signal_handler(signum: int, frame: object) -> None:
         nonlocal stop_requested
         stop_requested = True
-        if root_ref and on_close_ref:
-            try:
-                root_obj: Any = root_ref[0]
-                root_obj.after(0, on_close_ref[0])
-            except Exception:
-                pass
 
     signal.signal(signal.SIGINT, _signal_handler)
     signal.signal(signal.SIGTERM, _signal_handler)
@@ -140,7 +132,6 @@ def main(argv: Sequence[str] | None = None) -> int:
         session = SessionState()
         notices: queue.Queue[UiNotice] = queue.Queue()
         root = tk.Tk()
-        root_ref.append(root)
 
         def notify(notice: UiNotice) -> None:
             notices.put(notice)
@@ -195,11 +186,19 @@ def main(argv: Sequence[str] | None = None) -> int:
         messages = [m for m in (created_notice, dpi_warning, *config.warnings) if m]
         bar.show_status("\n".join(messages) if messages else "停止中です。案件IDを入力してください")
 
+        poll_id: str | None = None
+
         def on_close() -> None:
-            nonlocal closing
+            nonlocal closing, poll_id
             if closing:
                 return
             closing = True
+            if poll_id is not None:
+                try:
+                    root.after_cancel(poll_id)
+                except tk.TclError:
+                    pass
+                poll_id = None
             if watcher is not None:
                 watcher.stop(JOIN_TIMEOUT)
             requests.put(StopRequest())
@@ -209,15 +208,25 @@ def main(argv: Sequence[str] | None = None) -> int:
                 and worker_thread.is_alive()
                 and time.monotonic() < deadline
             ):
-                root.update()  # ワーカーからの通知を処理しながら待つ
+                root.update_idletasks()  # 終了中の再操作を防ぎつつ描画だけ更新する
                 worker_thread.join(0.05)
             root.destroy()
 
-        on_close_ref.append(on_close)
+        def poll_stop() -> None:
+            nonlocal poll_id
+            poll_id = None
+            if closing:
+                return
+            if stop_requested:
+                on_close()
+                return
+            poll_id = root.after(SIGNAL_POLL_MS, poll_stop)
+
         root.protocol("WM_DELETE_WINDOW", on_close)
         if stop_requested:
             on_close()
             return 0
+        poll_id = root.after(SIGNAL_POLL_MS, poll_stop)
         root.mainloop()
         return 0
     finally:

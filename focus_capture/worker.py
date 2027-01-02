@@ -468,6 +468,7 @@ class CaptureWorker:
             return
         self._last_saved = None
         self._last_pixel_hash = None
+        self._last_pixel_scope = None
         session = self.session.snapshot()
         record = LogRecord(
             when=self.now(),

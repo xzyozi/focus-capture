@@ -205,7 +205,7 @@ class Watcher:
             ):
                 self._emit("title_change", int(hwnd), time.monotonic())
         except Exception as error:  # コールバックから例外を外へ出さない
-            self._on_error(f"WinEventコールバックエラー: {error}")
+            self._on_error(f"WinEventコールバックエラー: {type(error).__name__}")
 
     def _on_keyboard(self, code: int, wparam: int, lparam: int) -> int:
         try:
@@ -220,7 +220,7 @@ class Watcher:
                 elif wparam in (w.WM_KEYUP, w.WM_SYSKEYUP):
                     self._keys_down.discard(vk)
         except Exception as error:  # コールバックから例外を外へ出さない
-            self._on_error(f"キーボードフックエラー: {error}")
+            self._on_error(f"キーボードフックエラー: {type(error).__name__}")
         return int(w.CallNextHookEx(None, code, wparam, lparam))
 
     def _on_key_down(self, vk: int) -> None:
@@ -237,5 +237,5 @@ class Watcher:
             if code == w.HC_ACTION and wparam == w.WM_LBUTTONUP:
                 self._emit("click", self._foreground(), time.monotonic())
         except Exception as error:  # コールバックから例外を外へ出さない
-            self._on_error(f"マウスフックエラー: {error}")
+            self._on_error(f"マウスフックエラー: {type(error).__name__}")
         return int(w.CallNextHookEx(None, code, wparam, lparam))

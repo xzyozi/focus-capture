@@ -8,7 +8,7 @@ from datetime import datetime
 from pathlib import Path
 
 from focus_capture.pngwriter import encode_png
-from focus_capture.report import ReportError, generate_report
+from focus_capture.report import ReportError, export_report, generate_report
 from focus_capture.storage import KIND_CAPTURE, KIND_DELETE, LogRecord, Storage
 
 WHEN = datetime(2026, 12, 1, 10, 0, 0)
@@ -80,6 +80,13 @@ class ReportTest(unittest.TestCase):
     def test_missing_log(self) -> None:
         with self.assertRaises(ReportError):
             generate_report(self.storage, "CASE", WHEN.date(), WHEN)
+
+    def test_export_report_returns_path_and_count(self) -> None:
+        self.capture("host01", "手順1")
+        self.capture("host01", "手順2")
+        path, count = export_report(self.storage, "CASE", WHEN.date(), WHEN)
+        self.assertTrue(path.exists())
+        self.assertEqual(count, 2)
 
 
 if __name__ == "__main__":
