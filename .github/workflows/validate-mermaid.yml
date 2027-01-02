@@ -42,7 +42,7 @@ jobs:
       # Mermaid CLI のバージョンは検証スクリプトの定数が正本。
       # スクリプトが変わればキャッシュも作り直す。
       - name: Restore Mermaid CLI and browser cache
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: |
             ~/.npm

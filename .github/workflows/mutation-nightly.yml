@@ -42,7 +42,7 @@ jobs:
 
       - name: Restore and save mutmut cache
         if: steps.optin.outputs.enabled == 'true'
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: mutants/
           key: mutmut-main-${{ hashFiles('uv.lock') }}-${{ github.run_id }}
