@@ -204,6 +204,7 @@ class CaptureWorker:
         self._pending: dict[tuple[str, int, str], _Pending] = {}
         self._last_saved: _LastSaved | None = None
         self._last_pixel_hash: str | None = None
+        self._last_pixel_scope: tuple[str, date] | None = None
         self._last_saved_at: float | None = None
         self.last_result: CaptureResult | None = None
 
@@ -214,7 +215,7 @@ class CaptureWorker:
             try:
                 request = self.requests.get(timeout=timeout)
             except queue.Empty:
-                self.process_due()
+                self._run_due()
                 continue
             if isinstance(request, StopRequest):
                 return
@@ -222,7 +223,13 @@ class CaptureWorker:
                 self.handle(request)
             except Exception as error:  # ワーカーは想定外の例外でも止めない
                 self.notify(UiNotice("failed", f"処理に失敗しました: {type(error).__name__}"))
+            self._run_due()
+
+    def _run_due(self) -> None:
+        try:
             self.process_due()
+        except Exception as error:  # 遅延撮影で想定外の例外が起きてもループを止めない
+            self.notify(UiNotice("failed", f"処理に失敗しました: {type(error).__name__}"))
 
     def _next_timeout(self) -> float | None:
         if not self._pending:
@@ -248,16 +255,19 @@ class CaptureWorker:
         due = [key for key, item in self._pending.items() if item.deadline <= now]
         for key in sorted(due, key=lambda k: self._pending[k].deadline):
             item = self._pending.pop(key)
-            session = self.session.snapshot()
-            if session.mode != MODE_AUTO:
-                continue
-            info = self._window_info(item.event.hwnd)
-            if info is None:
-                continue
-            match = match_rule(self.config.rules, info)
-            if match is None or match.rule.name != item.rule_name:
-                continue
-            self._after_delay(item.event, info, match, session)
+            try:
+                session = self.session.snapshot()
+                if session.mode != MODE_AUTO:
+                    continue
+                info = self._window_info(item.event.hwnd)
+                if info is None:
+                    continue
+                match = match_rule(self.config.rules, info)
+                if match is None or match.rule.name != item.rule_name:
+                    continue
+                self._after_delay(item.event, info, match, session)
+            except Exception as error:  # 1件の想定外例外で残りの期限到来アイテムやループを止めない
+                self.notify(UiNotice("failed", f"処理に失敗しました: {type(error).__name__}"))
 
     # トリガー ------------------------------------------------------------------
     def _window_info(self, hwnd: int) -> WindowInfo | None:
@@ -331,10 +341,11 @@ class CaptureWorker:
         except CaptureFailed as failure:
             self._fail(session, trigger, match, str(failure))
             return
-        if image.pixel_hash == self._last_pixel_hash:
+        when = self.now()
+        scope = (session.case_id, when.date())
+        if scope == self._last_pixel_scope and image.pixel_hash == self._last_pixel_hash:
             self._skip(session, trigger, match, NOTE_DUPLICATE, warn=warn)
             return
-        when = self.now()
         rendered = image
         if self.config.settings.burn_in:
             text = f"{when:%Y-%m-%d %H:%M:%S} {rule.name} {match.label}"
@@ -352,6 +363,7 @@ class CaptureWorker:
             self._fail(session, trigger, match, str(error), when=when)
             return
         self._last_pixel_hash = image.pixel_hash
+        self._last_pixel_scope = scope
         self._last_saved_at = self.clock()
         self.last_result = CaptureResult(KIND_CAPTURE, note, rule.name, match.label, saved.path)
         self._last_saved = _LastSaved(

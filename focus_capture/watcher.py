@@ -71,11 +71,14 @@ class Watcher:
         w.PostThreadMessageW(self._thread_id, WM_CAPTURE_BUTTON, 0, 0)
 
     def stop(self, timeout: float = 3.0) -> None:
+        if self._thread.ident is None:
+            return
         if self._thread_id:
             w.PostThreadMessageW(self._thread_id, w.WM_QUIT, 0, 0)
+        deadline = time.monotonic() + max(0.0, timeout)
         # _stopped イベントがセットされるまで待機（メッセージループの break を確実に待つ）
-        self._stopped.wait(timeout)
-        self._thread.join(timeout)
+        self._stopped.wait(max(0.0, deadline - time.monotonic()))
+        self._thread.join(max(0.0, deadline - time.monotonic()))
 
     # スレッド ------------------------------------------------------------------
     def _run(self) -> None:

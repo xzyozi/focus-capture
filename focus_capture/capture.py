@@ -56,17 +56,19 @@ def make_image(width: int, height: int, pixels: bytes) -> Image:
 
 def crop(image: Image, x: int, y: int, width: int, height: int) -> Image:
     """画像の一部を切り出す。範囲は画像の内側に収める。"""
-    x = max(0, min(x, image.width))
-    y = max(0, min(y, image.height))
-    width = max(0, min(width, image.width - x))
-    height = max(0, min(height, image.height - y))
-    if width == 0 or height == 0:
+    left = max(0, min(x, image.width))
+    top = max(0, min(y, image.height))
+    right = max(0, min(x + width, image.width))
+    bottom = max(0, min(y + height, image.height))
+    width = right - left
+    height = bottom - top
+    if width <= 0 or height <= 0:
         raise ValueError("切り出す範囲が空です")
-    if (x, y, width, height) == (0, 0, image.width, image.height):
+    if (left, top, width, height) == (0, 0, image.width, image.height):
         return image
     stride = image.width * 4
     rows = [
-        image.pixels[(y + row) * stride + x * 4 : (y + row) * stride + (x + width) * 4]
+        image.pixels[(top + row) * stride + left * 4 : (top + row) * stride + (left + width) * 4]
         for row in range(height)
     ]
     return make_image(width, height, b"".join(rows))
@@ -148,7 +150,7 @@ def take_picture(ws: WindowSystem, hwnd: int, method: str) -> tuple[Image, str]:
     elif method == CAPTURE_PRINTWINDOW:
         try:
             image = ws.grab_printwindow(hwnd)
-        except OSError as error:
+        except (OSError, ValueError) as error:
             raise CaptureFailed(error_note(error)) from error
     elif method == CAPTURE_AUTO:
         first_note = NOTE_BLANK
@@ -156,7 +158,7 @@ def take_picture(ws: WindowSystem, hwnd: int, method: str) -> tuple[Image, str]:
             image = ws.grab_printwindow(hwnd)
             if not is_blank(image):
                 return image, ""
-        except OSError as error:
+        except (OSError, ValueError) as error:
             first_note = error_note(error)
         try:
             image = screen()
